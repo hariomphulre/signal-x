@@ -19,6 +19,7 @@ function VerificationContent() {
   const [verifying, setVerifying] = useState(false)
   const [widgetLoaded, setWidgetLoaded] = useState(false)
   const [rayId, setRayId] = useState<string | null>(null)
+  const [configurationUnavailable, setConfigurationUnavailable] = useState(false)
 
   // Load the Turnstile site key and check verification status.
   useEffect(() => {
@@ -118,9 +119,16 @@ function VerificationContent() {
       if (!response.ok) {
         setError(result.error || 'Verification failed. Please try again.')
         setVerifying(false)
-        verificationLockedRef.current = false
-        processedTokenRef.current = null
-        turnstileRef.current?.reset()
+
+        if (response.status === 503) {
+          setConfigurationUnavailable(true)
+          verificationLockedRef.current = true
+          processedTokenRef.current = token
+        } else {
+          verificationLockedRef.current = false
+          processedTokenRef.current = null
+          turnstileRef.current?.reset()
+        }
         return
       }
 
@@ -182,7 +190,7 @@ function VerificationContent() {
           )}
 
           {/* Turnstile Widget */}
-          {siteKey && (
+          {siteKey && !configurationUnavailable && (
             <div className={verifying ? 'pointer-events-none opacity-70' : ''}>
               <Turnstile
                 ref={turnstileRef}
