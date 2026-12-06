@@ -4,8 +4,11 @@ export const TURNSTILE_GATE_COOKIE = 'signal_x_security_verified'
 export const TURNSTILE_GATE_TTL_SECONDS = 15 * 60
 
 function getGateSecret() {
-  const secret = process.env.TURNSTILE_GATE_SECRET
-  if (!secret) throw new Error('TURNSTILE_GATE_SECRET is not configured')
+  const secret =
+    process.env.TURNSTILE_GATE_SECRET?.trim() ||
+    process.env.TURNSTILE_SECRET_KEY?.trim()
+
+  if (!secret) throw new Error('TURNSTILE_GATE_SECRET or TURNSTILE_SECRET_KEY is not configured')
   return secret
 }
 

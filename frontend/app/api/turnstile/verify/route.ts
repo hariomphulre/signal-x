@@ -36,7 +36,9 @@ function pruneSuccessfulVerifications(now = Date.now()) {
 export async function POST(request: NextRequest) {
   const requestRayId = request.headers.get('cf-ray')?.trim() || null
 
-  const secretKey = process.env.TURNSTILE_SECRET_KEY
+  const secretKey =
+    process.env.TURNSTILE_SECRET_KEY?.trim() ||
+    process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY?.trim()
   if (!secretKey) {
     return jsonWithRay({ error: 'Security verification is not configured.', rayId: requestRayId }, requestRayId, 503)
   }
