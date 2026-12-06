@@ -56,7 +56,7 @@ redisSub.on('message', (_channel, message) => {
 setInterval(async () => {
   if (clients.size === 0) return;
   const snap = await readTrafficFile();
-  if (snap) broadcast(snap);
+  if (snap) broadcast(snap);4
 }, POLL_MS);
 
 server.listen(PORT, () => {

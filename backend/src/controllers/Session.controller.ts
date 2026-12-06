@@ -6,6 +6,8 @@ import {
   getSession,
   isAdminRoles,
 } from '../services/session.service';
+import { recordAuditFromReq, pushChange } from '../services/audit.service';
+import type { AuditChange } from '../models/audit.model';
 
 function readSessionId(req: Request): string {
   const headers = req.headers as Record<string, string | string[] | undefined>;
@@ -66,8 +68,20 @@ export const deleteSessions = async (
       return;
     }
 
-    const deleted = await endSessions(ids);
-    res.json({ deleted, ids });
+    const deletedCount = await endSessions(ids);
+
+    // Audit Log
+    const changes: AuditChange[] = [];
+    pushChange(changes, 'Terminated Sessions', null, ids.join(', '));
+    await recordAuditFromReq(req, {
+      action: 'delete',
+      resourceType: 'session',
+      resourceId: ids.length === 1 ? ids[0] : null,
+      resourceLabel: `${ids.length} session(s) terminated`,
+      changes,
+    });
+
+    res.json({ deleted: deletedCount, ids });
   } catch (err) {
     next(err);
   }

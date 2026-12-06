@@ -186,3 +186,258 @@
 {"timestamp":"11:01:47.151","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
 {"timestamp":"11:01:47.153","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
 {"timestamp":"11:01:47.160","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:15:14.382","source":"Server","level":"LOG","message":"[2026-08-14T21:35:16.366Z] GET /api/analytics/stats"}
+{"timestamp":"11:15:14.383","source":"Server","level":"LOG","message":"[2026-08-14T21:35:16.368Z] GET /api/analytics/violations"}
+{"timestamp":"11:15:14.386","source":"Server","level":"LOG","message":"[2026-08-14T21:35:16.370Z] GET /api/analytics/vehicle-types"}
+{"timestamp":"11:15:14.391","source":"Server","level":"LOG","message":"[2026-08-14T21:35:16.376Z] GET /api/analytics/hourly-traffic"}
+{"timestamp":"11:15:14.395","source":"Server","level":"LOG","message":"[2026-08-14T21:35:16.379Z] GET /api/analytics/speed-distribution"}
+{"timestamp":"11:15:14.408","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:15:14.417","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:15:14.421","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:15:14.425","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:15:14.433","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.489","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:15:17.495","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:15:17.496","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:15:17.499","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:15:17.500","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:15:17.626","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.629","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.631","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.638","source":"Server","level":"LOG","message":"[2026-08-14T21:35:19.623Z] GET /api/analytics/speed-distribution"}
+{"timestamp":"11:15:17.642","source":"Server","level":"LOG","message":"[2026-08-14T21:35:19.626Z] GET /api/analytics/violations"}
+{"timestamp":"11:15:17.657","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.658","source":"Server","level":"LOG","message":"[2026-08-14T21:35:19.643Z] GET /api/analytics/stats"}
+{"timestamp":"11:15:17.661","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.663","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.674","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.690","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.707","source":"Server","level":"LOG","message":"[2026-08-14T21:35:19.687Z] GET /api/analytics/vehicle-types"}
+{"timestamp":"11:15:17.711","source":"Server","level":"LOG","message":"[2026-08-14T21:35:19.696Z] GET /api/analytics/hourly-traffic"}
+{"timestamp":"11:15:17.729","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.734","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.858","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.861","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.866","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.871","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:15:17.874","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:15:33.087","source":"Server","level":"LOG","message":"[2026-08-14T21:35:35.072Z] GET /api/sessions"}
+{"timestamp":"11:15:34.661","source":"Server","level":"LOG","message":"[2026-08-14T21:35:36.645Z] GET /api/sessions"}
+{"timestamp":"11:15:36.356","source":"Server","level":"LOG","message":"[2026-08-14T21:35:38.341Z] GET /api/iam/identities"}
+{"timestamp":"11:15:36.359","source":"Server","level":"LOG","message":"[2026-08-14T21:35:38.343Z] GET /api/iam/roles"}
+{"timestamp":"11:15:55.211","source":"Server","level":"LOG","message":"[2026-08-14T21:35:57.196Z] POST /api/auth/logout"}
+{"timestamp":"11:15:55.226","source":"Server","level":"LOG","message":"[2026-08-14T21:35:57.210Z] POST /api/auth/logout"}
+{"timestamp":"11:16:01.004","source":"Server","level":"LOG","message":"[2026-08-14T21:36:02.988Z] POST /api/auth/guest-login"}
+{"timestamp":"11:16:01.663","source":"Server","level":"WARN","message":"⚠️ Redis session write failed: \"Connection is closed.\""}
+{"timestamp":"11:16:01.995","source":"Server","level":"LOG","message":"[2026-08-14T21:36:03.980Z] GET /api/analytics/stats"}
+{"timestamp":"11:16:02.005","source":"Server","level":"LOG","message":"[2026-08-14T21:36:03.990Z] GET /api/analytics/violations"}
+{"timestamp":"11:16:02.013","source":"Server","level":"LOG","message":"[2026-08-14T21:36:03.997Z] GET /api/analytics/vehicle-types"}
+{"timestamp":"11:16:02.029","source":"Server","level":"LOG","message":"[2026-08-14T21:36:04.011Z] GET /api/analytics/hourly-traffic"}
+{"timestamp":"11:16:02.050","source":"Server","level":"LOG","message":"[2026-08-14T21:36:04.034Z] GET /api/analytics/speed-distribution"}
+{"timestamp":"11:16:02.078","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:16:02.101","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:16:02.110","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:16:02.117","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:16:02.124","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:16:02.184","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:16:02.232","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:16:02.633","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:16:02.719","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:16:02.959","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:16:03.007","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:16:03.101","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:16:03.171","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:34:18.001","source":"Server","level":"LOG","message":"[2026-08-14T21:54:19.985Z] POST /api/auth/logout"}
+{"timestamp":"11:34:18.009","source":"Server","level":"LOG","message":"[2026-08-14T21:54:19.993Z] POST /api/auth/logout"}
+{"timestamp":"11:34:19.238","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:34:19.242","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:34:19.488","source":"Server","level":"WARN","message":"⚠️ Redis error: \"connect ECONNREFUSED 127.0.0.1:6379\""}
+{"timestamp":"11:34:19.695","source":"Server","level":"WARN","message":"⚠️ Redis error: \"connect ECONNREFUSED 127.0.0.1:6379\""}
+{"timestamp":"11:34:20.101","source":"Server","level":"WARN","message":"⚠️ Redis error: \"connect ECONNREFUSED 127.0.0.1:6379\""}
+{"timestamp":"11:34:20.710","source":"Server","level":"WARN","message":"⚠️ Redis error: \"connect ECONNREFUSED 127.0.0.1:6379\""}
+{"timestamp":"11:34:21.357","source":"Server","level":"LOG","message":"[2026-08-14T21:54:23.342Z] POST /api/auth/guest-login"}
+{"timestamp":"11:34:22.222","source":"Server","level":"WARN","message":"⚠️ Redis session write failed: \"Connection is closed.\""}
+{"timestamp":"11:34:22.486","source":"Server","level":"LOG","message":"[2026-08-14T21:54:24.471Z] GET /api/analytics/stats"}
+{"timestamp":"11:34:22.490","source":"Server","level":"LOG","message":"[2026-08-14T21:54:24.474Z] GET /api/analytics/violations"}
+{"timestamp":"11:34:22.495","source":"Server","level":"LOG","message":"[2026-08-14T21:54:24.480Z] GET /api/analytics/vehicle-types"}
+{"timestamp":"11:34:22.499","source":"Server","level":"LOG","message":"[2026-08-14T21:54:24.483Z] GET /api/analytics/hourly-traffic"}
+{"timestamp":"11:34:22.504","source":"Server","level":"LOG","message":"[2026-08-14T21:54:24.489Z] GET /api/analytics/speed-distribution"}
+{"timestamp":"11:34:22.554","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:34:22.563","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:34:22.568","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:34:22.572","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:34:22.577","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:34:22.672","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:34:22.693","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:34:23.512","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:34:23.512","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:34:23.512","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:34:23.673","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:34:23.676","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:34:23.679","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:35:38.519","source":"Server","level":"LOG","message":"[2026-08-14T21:55:40.504Z] POST /api/auth/logout"}
+{"timestamp":"11:35:38.522","source":"Server","level":"LOG","message":"[2026-08-14T21:55:40.507Z] POST /api/auth/logout"}
+{"timestamp":"11:35:39.136","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:35:39.168","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:35:39.315","source":"Server","level":"WARN","message":"⚠️ Redis error: \"connect ECONNREFUSED 127.0.0.1:6379\""}
+{"timestamp":"11:35:39.522","source":"Server","level":"WARN","message":"⚠️ Redis error: \"connect ECONNREFUSED 127.0.0.1:6379\""}
+{"timestamp":"11:35:39.928","source":"Server","level":"WARN","message":"⚠️ Redis error: \"connect ECONNREFUSED 127.0.0.1:6379\""}
+{"timestamp":"11:35:40.532","source":"Server","level":"WARN","message":"⚠️ Redis error: \"connect ECONNREFUSED 127.0.0.1:6379\""}
+{"timestamp":"11:35:42.786","source":"Server","level":"LOG","message":"[2026-08-14T21:55:44.770Z] POST /api/auth/guest-login"}
+{"timestamp":"11:35:43.358","source":"Server","level":"WARN","message":"⚠️ Redis session write failed: \"Connection is closed.\""}
+{"timestamp":"11:35:43.556","source":"Server","level":"LOG","message":"[2026-08-14T21:55:45.541Z] GET /api/analytics/stats"}
+{"timestamp":"11:35:43.560","source":"Server","level":"LOG","message":"[2026-08-14T21:55:45.544Z] GET /api/analytics/violations"}
+{"timestamp":"11:35:43.567","source":"Server","level":"LOG","message":"[2026-08-14T21:55:45.552Z] GET /api/analytics/vehicle-types"}
+{"timestamp":"11:35:43.570","source":"Server","level":"LOG","message":"[2026-08-14T21:55:45.554Z] GET /api/analytics/hourly-traffic"}
+{"timestamp":"11:35:43.623","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:35:43.634","source":"Server","level":"LOG","message":"[2026-08-14T21:55:45.619Z] GET /api/analytics/speed-distribution"}
+{"timestamp":"11:35:43.645","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:35:43.657","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:35:43.663","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:35:43.670","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"11:35:43.792","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:35:43.793","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:35:45.025","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:35:45.025","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:35:45.428","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"11:35:45.429","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:35:45.431","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:35:45.635","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"11:36:13.916","source":"Server","level":"LOG","message":"[2026-08-14T21:56:15.900Z] GET /api/iam/identities"}
+{"timestamp":"11:36:13.921","source":"Server","level":"LOG","message":"[2026-08-14T21:56:15.906Z] GET /api/iam/roles"}
+{"timestamp":"11:36:22.992","source":"Server","level":"LOG","message":"[2026-08-14T21:56:24.977Z] GET /api/iam/roles"}
+{"timestamp":"11:36:39.464","source":"Server","level":"LOG","message":"[2026-08-14T21:56:41.449Z] DELETE /api/iam/identities"}
+{"timestamp":"11:36:40.118","source":"Server","level":"WARN","message":"⚠️ Failed to write audit log: \"relation \\\"audit_logs\\\" does not exist\""}
+{"timestamp":"11:36:40.130","source":"Server","level":"LOG","message":"[2026-08-14T21:56:42.114Z] GET /api/iam/identities"}
+{"timestamp":"12:52:33.750","source":"Server","level":"LOG","message":"[2026-08-14T23:12:35.735Z] POST /api/auth/logout"}
+{"timestamp":"12:52:33.753","source":"Server","level":"LOG","message":"[2026-08-14T23:12:35.738Z] POST /api/auth/logout"}
+{"timestamp":"12:52:35.304","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"12:52:35.717","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"12:52:38.511","source":"Server","level":"LOG","message":"[2026-08-14T23:12:40.495Z] POST /api/auth/guest-login"}
+{"timestamp":"12:52:39.404","source":"Server","level":"WARN","message":"⚠️ Redis session write failed: \"Connection is closed.\""}
+{"timestamp":"12:52:39.708","source":"Server","level":"LOG","message":"[2026-08-14T23:12:41.692Z] GET /api/analytics/stats"}
+{"timestamp":"12:52:39.712","source":"Server","level":"LOG","message":"[2026-08-14T23:12:41.696Z] GET /api/analytics/violations"}
+{"timestamp":"12:52:39.716","source":"Server","level":"LOG","message":"[2026-08-14T23:12:41.700Z] GET /api/analytics/vehicle-types"}
+{"timestamp":"12:52:39.720","source":"Server","level":"LOG","message":"[2026-08-14T23:12:41.704Z] GET /api/analytics/hourly-traffic"}
+{"timestamp":"12:52:39.725","source":"Server","level":"LOG","message":"[2026-08-14T23:12:41.709Z] GET /api/analytics/speed-distribution"}
+{"timestamp":"12:52:39.745","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"12:52:39.757","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"12:52:39.777","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"12:52:39.792","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"12:52:39.798","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"12:52:40.018","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"12:52:40.020","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"12:52:40.744","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"12:52:40.744","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"12:52:40.833","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"12:52:40.837","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"12:52:41.038","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"12:52:41.368","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"12:52:44.272","source":"Server","level":"LOG","message":"[2026-08-14T23:12:46.257Z] GET /api/iam/identities"}
+{"timestamp":"12:52:44.275","source":"Server","level":"LOG","message":"[2026-08-14T23:12:46.260Z] GET /api/iam/roles"}
+{"timestamp":"12:52:55.766","source":"Server","level":"LOG","message":"[2026-08-14T23:12:57.751Z] DELETE /api/iam/identities"}
+{"timestamp":"12:52:56.281","source":"Server","level":"WARN","message":"⚠️ Failed to write audit log: \"relation \\\"audit_logs\\\" does not exist\""}
+{"timestamp":"12:52:56.289","source":"Server","level":"LOG","message":"[2026-08-14T23:12:58.273Z] GET /api/iam/identities"}
+{"timestamp":"12:53:10.478","source":"Server","level":"LOG","message":"[2026-08-14T23:13:12.463Z] POST /api/auth/logout"}
+{"timestamp":"12:53:10.488","source":"Server","level":"LOG","message":"[2026-08-14T23:13:12.473Z] POST /api/auth/logout"}
+{"timestamp":"12:53:13.828","source":"Server","level":"LOG","message":"[2026-08-14T23:13:15.813Z] POST /api/auth/guest-login"}
+{"timestamp":"12:53:14.588","source":"Server","level":"WARN","message":"⚠️ Redis session write failed: \"Connection is closed.\""}
+{"timestamp":"12:53:14.799","source":"Server","level":"LOG","message":"[2026-08-14T23:13:16.783Z] GET /api/analytics/stats"}
+{"timestamp":"12:53:14.815","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"12:53:14.823","source":"Server","level":"LOG","message":"[2026-08-14T23:13:16.808Z] GET /api/analytics/violations"}
+{"timestamp":"12:53:14.825","source":"Server","level":"LOG","message":"[2026-08-14T23:13:16.809Z] GET /api/analytics/vehicle-types"}
+{"timestamp":"12:53:14.829","source":"Server","level":"LOG","message":"[2026-08-14T23:13:16.814Z] GET /api/analytics/hourly-traffic"}
+{"timestamp":"12:53:14.833","source":"Server","level":"LOG","message":"[2026-08-14T23:13:16.817Z] GET /api/analytics/speed-distribution"}
+{"timestamp":"12:53:14.852","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"12:53:14.857","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"12:53:14.861","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"12:53:14.866","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"12:53:14.941","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"12:53:14.970","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"12:53:15.410","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"12:53:15.492","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"12:53:15.750","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"12:53:15.750","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"12:53:15.935","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"12:53:15.936","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"13:04:49.465","source":"Server","level":"LOG","message":"[2026-08-14T23:24:51.450Z] POST /api/auth/logout"}
+{"timestamp":"13:04:49.468","source":"Server","level":"LOG","message":"[2026-08-14T23:24:51.452Z] POST /api/auth/logout"}
+{"timestamp":"13:04:50.890","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"13:04:51.319","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"13:04:57.846","source":"Server","level":"LOG","message":"[2026-08-14T23:24:59.830Z] POST /api/auth/guest-login"}
+{"timestamp":"13:04:58.509","source":"Server","level":"WARN","message":"⚠️ Redis session write failed: \"Connection is closed.\""}
+{"timestamp":"13:04:58.806","source":"Server","level":"LOG","message":"[2026-08-14T23:25:00.790Z] GET /api/analytics/stats"}
+{"timestamp":"13:04:58.815","source":"Server","level":"LOG","message":"[2026-08-14T23:25:00.799Z] GET /api/analytics/violations"}
+{"timestamp":"13:04:58.819","source":"Server","level":"LOG","message":"[2026-08-14T23:25:00.803Z] GET /api/analytics/vehicle-types"}
+{"timestamp":"13:04:58.826","source":"Server","level":"LOG","message":"[2026-08-14T23:25:00.810Z] GET /api/analytics/hourly-traffic"}
+{"timestamp":"13:04:58.832","source":"Server","level":"LOG","message":"[2026-08-14T23:25:00.817Z] GET /api/analytics/speed-distribution"}
+{"timestamp":"13:04:58.851","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"13:04:58.863","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"13:04:58.868","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"13:04:58.880","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"13:04:58.890","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"13:04:59.145","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"13:04:59.148","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"13:04:59.965","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"13:04:59.965","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"13:05:00.170","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"13:05:00.172","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"13:05:00.173","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"13:05:00.371","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"20:17:58.769","source":"Server","level":"LOG","message":"[2026-08-15T06:38:00.753Z] GET /api/iam/identities"}
+{"timestamp":"20:17:58.775","source":"Server","level":"LOG","message":"[2026-08-15T06:38:00.760Z] GET /api/iam/roles"}
+{"timestamp":"20:17:59.921","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"20:17:59.921","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"20:18:04.993","source":"Server","level":"LOG","message":"[2026-08-15T06:38:06.978Z] GET /api/sessions"}
+{"timestamp":"20:18:18.053","source":"Server","level":"LOG","message":"[2026-08-15T06:38:20.037Z] GET /api/sessions"}
+{"timestamp":"20:18:21.539","source":"Server","level":"LOG","message":"[2026-08-15T06:38:23.523Z] GET /api/iam/identities"}
+{"timestamp":"20:18:21.544","source":"Server","level":"LOG","message":"[2026-08-15T06:38:23.528Z] GET /api/iam/roles"}
+{"timestamp":"20:18:22.671","source":"Server","level":"LOG","message":"[2026-08-15T06:38:24.656Z] GET /api/sessions"}
+{"timestamp":"20:18:24.577","source":"Server","level":"LOG","message":"[2026-08-15T06:38:26.562Z] GET /api/sessions"}
+{"timestamp":"20:18:25.379","source":"Server","level":"LOG","message":"[2026-08-15T06:38:27.364Z] GET /api/iam/identities"}
+{"timestamp":"20:18:25.381","source":"Server","level":"LOG","message":"[2026-08-15T06:38:27.366Z] GET /api/iam/roles"}
+{"timestamp":"20:18:26.105","source":"Server","level":"LOG","message":"[2026-08-15T06:38:28.089Z] GET /api/sessions"}
+{"timestamp":"20:18:33.700","source":"Server","level":"LOG","message":"[2026-08-15T06:38:35.684Z] GET /api/iam/identities"}
+{"timestamp":"20:18:33.702","source":"Server","level":"LOG","message":"[2026-08-15T06:38:35.686Z] GET /api/iam/roles"}
+{"timestamp":"20:18:34.483","source":"Server","level":"LOG","message":"[2026-08-15T06:38:36.468Z] GET /api/sessions"}
+{"timestamp":"20:40:03.795","source":"Server","level":"LOG","message":"[2026-08-15T07:00:05.780Z] GET /api/analytics/stats"}
+{"timestamp":"20:40:03.798","source":"Server","level":"LOG","message":"[2026-08-15T07:00:05.782Z] GET /api/analytics/violations"}
+{"timestamp":"20:40:03.803","source":"Server","level":"LOG","message":"[2026-08-15T07:00:05.787Z] GET /api/analytics/vehicle-types"}
+{"timestamp":"20:40:03.808","source":"Server","level":"LOG","message":"[2026-08-15T07:00:05.792Z] GET /api/analytics/hourly-traffic"}
+{"timestamp":"20:40:03.816","source":"Server","level":"LOG","message":"[2026-08-15T07:00:05.800Z] GET /api/analytics/speed-distribution"}
+{"timestamp":"20:40:03.836","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"20:40:03.841","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"20:40:03.857","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"20:40:03.873","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"20:40:03.880","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"20:40:05.061","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"20:40:05.061","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"20:40:05.062","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"20:40:05.062","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"20:40:05.065","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"20:40:05.212","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"20:40:05.215","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"20:40:05.244","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"20:40:05.246","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"20:40:05.248","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"20:40:07.954","source":"Server","level":"LOG","message":"[2026-08-15T07:00:09.938Z] GET /api/signals/state"}
+{"timestamp":"20:40:08.418","source":"Server","level":"LOG","message":"[2026-08-15T07:00:10.402Z] GET /api/signals/state"}
+{"timestamp":"20:40:08.918","source":"Server","level":"LOG","message":"[2026-08-15T07:00:10.903Z] GET /api/signals/state"}
+{"timestamp":"20:40:09.416","source":"Server","level":"LOG","message":"[2026-08-15T07:00:11.401Z] GET /api/logs"}
+{"timestamp":"20:40:17.242","source":"Server","level":"LOG","message":"[2026-08-15T07:00:19.226Z] GET /api/challans"}
+{"timestamp":"20:40:17.249","source":"Server","level":"LOG","message":"[2026-08-15T07:00:19.233Z] GET /api/challans/stats"}
+{"timestamp":"20:40:21.779","source":"Server","level":"LOG","message":"[2026-08-15T07:00:23.764Z] GET /api/analytics/stats"}
+{"timestamp":"20:40:21.781","source":"Server","level":"LOG","message":"[2026-08-15T07:00:23.766Z] GET /api/analytics/violations"}
+{"timestamp":"20:40:21.785","source":"Server","level":"LOG","message":"[2026-08-15T07:00:23.770Z] GET /api/analytics/vehicle-types"}
+{"timestamp":"20:40:21.787","source":"Server","level":"LOG","message":"[2026-08-15T07:00:23.772Z] GET /api/analytics/hourly-traffic"}
+{"timestamp":"20:40:21.789","source":"Server","level":"LOG","message":"[2026-08-15T07:00:23.774Z] GET /api/analytics/speed-distribution"}
+{"timestamp":"20:40:21.805","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"20:40:21.811","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"20:40:21.815","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"20:40:21.819","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"20:40:21.822","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"20:40:22.011","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"20:40:22.013","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"20:40:22.017","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"20:40:22.019","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"20:40:22.021","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}

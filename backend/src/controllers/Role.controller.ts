@@ -278,8 +278,24 @@ export const deleteRoles = async (
       res.status(400).json({ error: 'At least one role id is required' });
       return;
     }
+
+    const existing = await RoleModel.findByIds(ids);
     const deleted = await RoleModel.deleteByIds(ids);
     await invalidateRolesCache();
+
+    // Await all audit recordings
+    await Promise.all(
+      existing.map((row) =>
+        recordAuditFromReq(req, {
+          action: 'delete',
+          resourceType: 'role',
+          resourceId: row.id,
+          resourceLabel: row.title,
+          changes: roleSnapshotChanges(row, null, 'delete'),
+        })
+      )
+    );
+
     res.json({ deleted, ids });
   } catch (err) {
     next(err);

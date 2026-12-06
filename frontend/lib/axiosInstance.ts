@@ -22,7 +22,22 @@ export const axiosInstance = axios.create({
 });
 
 axiosInstance.interceptors.request.use(
-  (config) => config,
+  (config) => {
+    if (typeof window !== 'undefined') {
+      const raw = localStorage.getItem('signalx_session');
+      if (raw) {
+        try {
+          const session = JSON.parse(raw);
+          if (session?.sessionId) {
+            config.headers['X-Session-Id'] = session.sessionId;
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+    return config;
+  },
   (error) => Promise.reject(error)
 );
 

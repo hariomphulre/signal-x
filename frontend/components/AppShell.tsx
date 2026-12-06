@@ -29,23 +29,28 @@ const secondaryNavDropdowns = {
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const isLogin = pathname === '/login' || pathname.startsWith('/login/')
+  const isVerification = pathname === '/verify' || pathname.startsWith('/verify/')
 
   return (
     <AuthProvider>
       <LocationFilterProvider>
         <AuthGate>
-          {isLogin ? (
-            <div className="min-h-screen bg-[#131314]">{children}</div>
+          {isLogin || isVerification ? (
+            <>
+              <div className="min-[1150px]:hidden min-h-screen flex items-center justify-center px-6 bg-[#f8f9fa] dark:bg-[#131314]">
+                <p className="max-w-md text-center text-base sm:text-lg font-medium text-[#5f6368] dark:text-[#9aa0a6] leading-relaxed">
+                  This website is designed for laptops, and desktop computers.
+                </p>
+              </div>
+
+              <div className="hidden min-h-screen bg-[#131314] min-[1150px]:block">
+                {children}
+              </div>
+            </>
           ) : (
             <>
               <div className="fixed top-0 left-0 right-0 z-50">
                 <Navbar />
-              </div>
-
-              <div className="min-[1150px]:hidden pt-13 min-h-screen flex items-center justify-center px-6 bg-[#f8f9fa] dark:bg-[#131314]">
-                <p className="max-w-md text-center text-base sm:text-lg font-medium text-[#5f6368] dark:text-[#9aa0a6] leading-relaxed">
-                  This website is designed for laptops, and desktop computers.
-                </p>
               </div>
 
               <div className="hidden min-[1150px]:block">

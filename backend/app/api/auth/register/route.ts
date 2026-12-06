@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { UserModel, type LocationScope, type UserLocation } from '@/src/models/user.model';
 import { getRedis } from '@/src/config/redis';
+import { recordAudit, type AuditActor } from '@/src/services/audit.service';
 
 function parseLocation(body: Record<string, unknown>): UserLocation | { error: string } {
   const location = (body.location ?? {}) as Record<string, unknown>;
@@ -72,6 +73,25 @@ export async function POST(req: Request) {
 
     const id = `user_${Date.now()}`;
     const user = await UserModel.create(id, username, location);
+
+    // Audit Log for registration
+    const actor: AuditActor = {
+      userId: user.id,
+      username: user.username,
+      roles: ['User'],
+      origin: user.location_path,
+    };
+    await recordAudit(actor, {
+      action: 'create',
+      resourceType: 'identity',
+      resourceId: user.id,
+      resourceLabel: user.username,
+      changes: [
+        { field: 'Username', from: null, to: user.username },
+        { field: 'Roles', from: null, to: 'User' },
+        { field: 'Origin', from: null, to: user.location_path },
+      ],
+    });
 
     const redis = getRedis();
     if (redis) {

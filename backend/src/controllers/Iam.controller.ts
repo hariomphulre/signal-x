@@ -164,15 +164,20 @@ export const deleteIdentities = async (
     const existing = await UserModel.findByIds(ids);
     const deleted = await UserModel.deleteByIds(ids);
     await invalidateIdentitiesCache();
-    for (const row of existing) {
-      await recordAuditFromReq(req, {
-        action: 'delete',
-        resourceType: 'identity',
-        resourceId: row.id,
-        resourceLabel: row.username,
-        changes: identitySnapshotChanges(row, null, 'delete'),
-      });
-    }
+    
+    // Await all audit recordings
+    await Promise.all(
+      existing.map((row) =>
+        recordAuditFromReq(req, {
+          action: 'delete',
+          resourceType: 'identity',
+          resourceId: row.id,
+          resourceLabel: row.username,
+          changes: identitySnapshotChanges(row, null, 'delete'),
+        })
+      )
+    );
+
     res.json({ deleted, ids });
   } catch (err) {
     next(err);

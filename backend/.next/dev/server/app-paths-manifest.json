@@ -4,7 +4,11 @@
   "/api/auth/login-challenge/route": "app/api/auth/login-challenge/route.js",
   "/api/auth/login-verify/route": "app/api/auth/login-verify/route.js",
   "/api/auth/logout/route": "app/api/auth/logout/route.js",
+  "/api/challans/route": "app/api/challans/route.js",
+  "/api/challans/stats/route": "app/api/challans/stats/route.js",
   "/api/iam/identities/route": "app/api/iam/identities/route.js",
   "/api/iam/roles/route": "app/api/iam/roles/route.js",
-  "/api/sessions/route": "app/api/sessions/route.js"
+  "/api/logs/route": "app/api/logs/route.js",
+  "/api/sessions/route": "app/api/sessions/route.js",
+  "/api/signals/state/route": "app/api/signals/state/route.js"
 }

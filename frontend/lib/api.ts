@@ -557,3 +557,44 @@ export const endSessions = async (
   });
   return response.data;
 };
+
+// ── Audit Logs ─────────────────────────────────────────────────────────────
+
+export type AuditAction = 'create' | 'update' | 'delete';
+
+export interface AuditChange {
+  field: string;
+  from: string | null;
+  to: string | null;
+}
+
+export interface AuditLog {
+  id: string;
+  sno: number;
+  dateTime: string;
+  username: string;
+  roles: string[];
+  origin: string;
+  action: AuditAction;
+  resourceType: string;
+  resourceId: string | null;
+  resourceLabel: string | null;
+  changes: AuditChange[];
+}
+
+export interface AuditLogsResponse {
+  data: AuditLog[];
+  total: number;
+}
+
+export const getAuditLogs = async (params?: {
+  state?: string;
+  city?: string;
+  squareId?: string;
+  from?: string;
+  to?: string;
+  username?: string;
+}): Promise<AuditLogsResponse> => {
+  const response = await axiosInstance.get('/api/audit', { params });
+  return response.data;
+};
