@@ -38,6 +38,11 @@ function VerificationContent() {
         const data = (await response.json()) as {
           siteKey?: string
           rayId?: string
+          configured?: boolean
+        }
+
+        if (data.configured === false) {
+          throw new Error('TURNSTILE_SECRET_KEY is unavailable in the production frontend container')
         }
 
         if (!data.siteKey) {

@@ -16,7 +16,14 @@ export async function GET(request: Request) {
   const rayId = request.headers.get('cf-ray')?.trim() || null
 
   return NextResponse.json(
-    { siteKey, rayId },
+    {
+      siteKey,
+      rayId,
+      configured: Boolean(
+        process.env.TURNSTILE_SECRET_KEY?.trim() ||
+        process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY?.trim()
+      ),
+    },
     {
       headers: {
         'Cache-Control': 'no-store',
