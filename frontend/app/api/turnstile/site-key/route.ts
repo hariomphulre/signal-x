@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { getTurnstileSecretEnvPresence, resolveTurnstileSecret } from '@/lib/turnstileSecret'
 
 export const dynamic = 'force-dynamic'
 
@@ -14,21 +15,15 @@ export async function GET(request: Request) {
     process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ||
     ''
   const rayId = request.headers.get('cf-ray')?.trim() || null
+  const { secret, source } = resolveTurnstileSecret()
 
   return NextResponse.json(
     {
       siteKey,
       rayId,
-      configured: Boolean(
-        process.env.TURNSTILE_SECRET_KEY?.trim() ||
-        process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY?.trim()
-      ),
-      secretSource:
-        process.env.TURNSTILE_SECRET_KEY?.trim()
-          ? 'TURNSTILE_SECRET_KEY'
-          : process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY?.trim()
-            ? 'CLOUDFLARE_TURNSTILE_SECRET_KEY'
-            : null,
+      configured: Boolean(secret),
+      secretSource: source,
+      secretEnvPresence: getTurnstileSecretEnvPresence(),
     },
     {
       headers: {

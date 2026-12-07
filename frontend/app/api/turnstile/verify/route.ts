@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createTurnstileGateCookie, TURNSTILE_GATE_COOKIE, TURNSTILE_GATE_TTL_SECONDS } from '@/lib/turnstileGate'
+import { resolveTurnstileSecret } from '@/lib/turnstileSecret'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,9 +37,7 @@ function pruneSuccessfulVerifications(now = Date.now()) {
 export async function POST(request: NextRequest) {
   const requestRayId = request.headers.get('cf-ray')?.trim() || null
 
-  const secretKey =
-    process.env.TURNSTILE_SECRET_KEY?.trim() ||
-    process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY?.trim()
+  const { secret: secretKey } = resolveTurnstileSecret()
   if (!secretKey) {
     return jsonWithRay({ error: 'Security verification is not configured.', rayId: requestRayId }, requestRayId, 503)
   }
