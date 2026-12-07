@@ -61,9 +61,14 @@ function VerificationContent() {
         if (mounted && cfRay) {
           setRayId(cfRay)
         }
-      } catch {
+      } catch (loadError) {
         if (mounted) {
-          setError('Security verification is unavailable.')
+          setConfigurationUnavailable(true)
+          setError(
+            loadError instanceof Error && loadError.message.includes('TURNSTILE_SECRET_KEY')
+              ? 'Security verification is unavailable because the server Turnstile secret is missing.'
+              : 'Security verification is unavailable.'
+          )
         }
       }
     }

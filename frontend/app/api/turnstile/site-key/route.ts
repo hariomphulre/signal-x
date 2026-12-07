@@ -23,6 +23,12 @@ export async function GET(request: Request) {
         process.env.TURNSTILE_SECRET_KEY?.trim() ||
         process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY?.trim()
       ),
+      secretSource:
+        process.env.TURNSTILE_SECRET_KEY?.trim()
+          ? 'TURNSTILE_SECRET_KEY'
+          : process.env.CLOUDFLARE_TURNSTILE_SECRET_KEY?.trim()
+            ? 'CLOUDFLARE_TURNSTILE_SECRET_KEY'
+            : null,
     },
     {
       headers: {
