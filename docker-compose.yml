@@ -1,184 +1,353 @@
-version: '3.8'
 
 services:
+  # ==========================================================
+  # POSTGRESQL DATABASE
+  # ==========================================================
   postgres:
     image: postgres:16-alpine
+
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-traffic}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-traffic}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
       POSTGRES_DB: ${POSTGRES_DB:-traffic_db}
+
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./postgres/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
       - ./postgres/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+
+    shm_size: 256mb
+
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-traffic} -d ${POSTGRES_DB:-traffic_db}"]
+      test:
+        - CMD-SHELL
+        - pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"
       interval: 5s
       timeout: 5s
       retries: 10
-    restart: unless-stopped
+      start_period: 10s
 
+    restart: unless-stopped
+    stop_grace_period: 60s
+
+
+  # ==========================================================
+  # DATABASE MIGRATIONS
+  # Runs before the backend starts.
+  # ==========================================================
   db-migrate:
     image: postgres:16-alpine
+
     depends_on:
       postgres:
         condition: service_healthy
+
     environment:
       PGHOST: postgres
+      PGPORT: "5432"
       PGUSER: ${POSTGRES_USER:-traffic}
-      PGPASSWORD: ${POSTGRES_PASSWORD:-traffic}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
       PGDATABASE: ${POSTGRES_DB:-traffic_db}
+      PGCONNECT_TIMEOUT: "10"
+
     volumes:
       - ./postgres/migrations:/migrations:ro
+
     entrypoint: ["/bin/sh", "-c"]
+
     command:
       - |
-        set -e
-        echo "Applying SQL migrations..."
+        set -eu
+
+        echo "=========================================="
+        echo " SIGNAL-X DATABASE MIGRATIONS"
+        echo "=========================================="
+
+        FOUND=0
+
         for f in /migrations/*.sql; do
           [ -f "$$f" ] || continue
-          echo "Running $$f"
-          psql -v ON_ERROR_STOP=1 -f "$$f"
+
+          FOUND=1
+
+          echo ""
+          echo "Applying migration: $$(basename "$$f")"
+
+          psql \
+            -X \
+            -v ON_ERROR_STOP=1 \
+            -f "$$f"
+
+          echo "Successfully executed: $$(basename "$$f")"
         done
-        echo "Migrations complete."
+
+        if [ "$$FOUND" -eq 0 ]; then
+          echo "ERROR: No SQL migration files found."
+          exit 1
+        fi
+
+        echo ""
+        echo "All SQL migrations completed successfully."
+        echo "=========================================="
+
+    init: true
     restart: "no"
 
+
+  # ==========================================================
+  # REDIS
+  # ==========================================================
   redis:
     image: redis:7-alpine
-    command: redis-server --appendonly yes --maxmemory 128mb --maxmemory-policy allkeys-lru
+
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - 128mb
+      - --maxmemory-policy
+      - allkeys-lru
+
     volumes:
       - redis_data:/data
+
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 5
+
     restart: unless-stopped
 
+
+  # ==========================================================
+  # ML SERVICE
+  # ==========================================================
   ml-service:
     image: ghcr.io/hariomphulre/signal-x-ml-service:latest
+
     environment:
       REDIS_URL: redis://redis:6379/0
+
       ML_DEFAULT_MODEL: ${ML_DEFAULT_MODEL:-new_car4_with_helmet.pt}
       ML_DEFAULT_RESOLUTION: ${ML_DEFAULT_RESOLUTION:-500x300}
       ML_MAX_PARTITIONS: ${ML_MAX_PARTITIONS:-4}
       ML_PARTITION_STAGGER_SEC: ${ML_PARTITION_STAGGER_SEC:-5}
+
       DISABLE_ML_STATS_LOOP: "true"
+
     volumes:
       - ./local_data:/local_data
+
     depends_on:
       redis:
         condition: service_healthy
+
     deploy:
       resources:
         limits:
           memory: 6G
+
+    init: true
     restart: unless-stopped
 
+
+  # ==========================================================
+  # WORKER SERVICE
+  # ==========================================================
   worker-service:
     image: ghcr.io/hariomphulre/signal-x-worker-service:latest
+
     environment:
       REDIS_URL: redis://redis:6379/0
       TRAFFIC_JSON_PATH: /ml_service/traffic_signal_simulation/traffic.json
       TRAFFIC_POLL_MS: "500"
+
     depends_on:
       redis:
         condition: service_healthy
+
+    init: true
     restart: unless-stopped
 
+
+  # ==========================================================
+  # WEBSOCKET SERVICE
+  # ==========================================================
   websocket-service:
     image: ghcr.io/hariomphulre/signal-x-websocket-service:latest
+
     environment:
       REDIS_URL: redis://redis:6379/0
       TRAFFIC_JSON_PATH: /ml_service/traffic_signal_simulation/traffic.json
       PORT: "8080"
+
     depends_on:
       redis:
         condition: service_healthy
+
+    init: true
     restart: unless-stopped
 
+
+  # ==========================================================
+  # MAIN BACKEND
+  # ==========================================================
   backend:
     image: ghcr.io/hariomphulre/signal-x-backend:latest
+
     environment:
-      PORT: "3001"
       NODE_ENV: production
       DOCKER: "true"
-      DATABASE_URL: postgresql://${POSTGRES_USER:-traffic}:${POSTGRES_PASSWORD:-traffic}@postgres:5432/${POSTGRES_DB:-traffic_db}
+      PORT: "3001"
+
+      DATABASE_URL: "postgresql://${POSTGRES_USER:-traffic}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-traffic_db}"
+
       DATABASE_SSL: "false"
+
       REDIS_URL: redis://redis:6379/0
-      FRONTEND_URL: ${PUBLIC_ORIGIN:-https://signal-x.hariomphulre.tech}
-      CORS_ALLOWED_ORIGINS: ${PUBLIC_ORIGIN:-https://signal-x.hariomphulre.tech}
+      REDIS_ENABLED: "true"
+
+      FRONTEND_URL: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN must be set}
+      CORS_ALLOWED_ORIGINS: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN must be set}
+
       USE_MOCK_DATA: "false"
+
       TRAFFIC_JSON_PATH: /ml_service/traffic_signal_simulation/traffic.json
-      WEBAUTHN_RPID: ${PUBLIC_DOMAIN:-signal-x.hariomphulre.tech}
+
+      # WebAuthn
+      WEBAUTHN_RPID: ${PUBLIC_DOMAIN:?PUBLIC_DOMAIN must be set}
       WEBAUTHN_RPNAME: Signal-X
-      WEBAUTHN_ORIGIN: https://${PUBLIC_DOMAIN:-signal-x.hariomphulre.tech}
-      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY}
-      CAPTCHA_PROOF_SECRET: ${CAPTCHA_PROOF_SECRET}
-      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
-      TURNSTILE_ALLOWED_HOSTNAMES: ${TURNSTILE_ALLOWED_HOSTNAMES}
+      WEBAUTHN_ORIGIN: https://${PUBLIC_DOMAIN:?PUBLIC_DOMAIN must be set}
+
+      # Cloudflare Turnstile
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:?TURNSTILE_SECRET_KEY must be set}
+      CAPTCHA_PROOF_SECRET: ${CAPTCHA_PROOF_SECRET:?CAPTCHA_PROOF_SECRET must be set}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN must be set}
+      TURNSTILE_ALLOWED_HOSTNAMES: ${TURNSTILE_ALLOWED_HOSTNAMES:?TURNSTILE_ALLOWED_HOSTNAMES must be set}
+
     volumes:
       - ./local_data:/local_data:ro
+
     depends_on:
-      db-migrate:
-        condition: service_completed_successfully
       postgres:
         condition: service_healthy
+
       redis:
         condition: service_healthy
-    restart: unless-stopped
 
+      db-migrate:
+        condition: service_completed_successfully
+
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+
+  # ==========================================================
+  # EMERGENCY BACKEND
+  # ==========================================================
   emergency-backend:
     image: ghcr.io/hariomphulre/signal-x-emergency-backend:latest
+
     environment:
       NODE_ENV: production
       PORT: "4000"
-      CORS_ORIGIN: ${PUBLIC_ORIGIN:-https://signal-x.hariomphulre.tech}
+      CORS_ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN must be set}
+
+    init: true
     restart: unless-stopped
 
+
+  # ==========================================================
+  # FRONTEND
+  # ==========================================================
   frontend:
     image: ghcr.io/hariomphulre/signal-x-frontend:latest
+
     environment:
       NODE_ENV: production
+
       BACKEND_INTERNAL_URL: http://backend:3001
       ML_SERVICE_URL: http://ml-service:8000
-      TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY}
-      NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY}
-      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY}
-      CAPTCHA_PROOF_SECRET: ${CAPTCHA_PROOF_SECRET}
-      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
-      TURNSTILE_ALLOWED_HOSTNAMES: ${TURNSTILE_ALLOWED_HOSTNAMES}
+
+      # Cloudflare Turnstile
+      TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:?TURNSTILE site key must be set}
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY:?TURNSTILE site key must be set}
+
+      TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY:?TURNSTILE_SECRET_KEY must be set}
+      CAPTCHA_PROOF_SECRET: ${CAPTCHA_PROOF_SECRET:?CAPTCHA_PROOF_SECRET must be set}
+
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?PUBLIC_ORIGIN must be set}
+      TURNSTILE_ALLOWED_HOSTNAMES: ${TURNSTILE_ALLOWED_HOSTNAMES:?TURNSTILE_ALLOWED_HOSTNAMES must be set}
+
     volumes:
       - ./frontend/data:/app/data
-    depends_on:
-      - backend
-      - ml-service
-    restart: unless-stopped
 
+    depends_on:
+      backend:
+        condition: service_started
+
+      ml-service:
+        condition: service_started
+
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+
+
+  # ==========================================================
+  # NGINX REVERSE PROXY
+  # ==========================================================
   nginx:
     image: ghcr.io/hariomphulre/signal-x-nginx:latest
+
     ports:
       - "127.0.0.1:8080:80"
+
     environment:
-      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-signal-x.hariomphulre.tech}
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?PUBLIC_DOMAIN must be set}
+
     depends_on:
-      - frontend
-      - backend
-      - ml-service
-      - websocket-service
+      frontend:
+        condition: service_started
+
+      backend:
+        condition: service_started
+
+      ml-service:
+        condition: service_started
+
+      websocket-service:
+        condition: service_started
+
     restart: unless-stopped
 
+
+  # ==========================================================
+  # MEDIA SERVER
+  # ==========================================================
   mediamtx:
     image: bluenviron/mediamtx:latest-ffmpeg
-    profiles: ["streaming"]
+
+    profiles:
+      - streaming
+
     volumes:
       - ./mediamtx/mediamtx.yml:/mediamtx.yml:ro
+
     ports:
       - "8554:8554"
       - "8888:8888"
       - "9997:9997"
+
     restart: unless-stopped
 
+
+# ============================================================
+# PERSISTENT VOLUMES
+# ============================================================
 volumes:
   postgres_data:
   redis_data:
