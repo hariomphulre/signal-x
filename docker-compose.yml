@@ -114,6 +114,7 @@ services:
       WEBAUTHN_RPNAME: Signal-X
       WEBAUTHN_ORIGIN: https://${PUBLIC_DOMAIN:-signal-x.hariomphulre.tech}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY}
+      CAPTCHA_PROOF_SECRET: ${CAPTCHA_PROOF_SECRET}
     volumes:
       - ./local_data:/local_data:ro
     depends_on:
@@ -142,6 +143,7 @@ services:
       TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY}
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${NEXT_PUBLIC_TURNSTILE_SITE_KEY}
       TURNSTILE_SECRET_KEY: ${TURNSTILE_SECRET_KEY}
+      CAPTCHA_PROOF_SECRET: ${CAPTCHA_PROOF_SECRET}
     volumes:
       - ./frontend/data:/app/data
     depends_on:

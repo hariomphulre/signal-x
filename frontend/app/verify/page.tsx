@@ -1,13 +1,9 @@
 'use client'
 
 import { Turnstile, type TurnstileInstance } from '@marsidev/react-turnstile'
-import { useRouter, useSearchParams } from 'next/navigation'
 import { Suspense, useEffect, useRef, useState } from 'react'
 
 function VerificationContent() {
-  const router = useRouter()
-  const searchParams = useSearchParams()
-
   const turnstileRef = useRef<TurnstileInstance | null>(null)
   const verificationLockedRef = useRef(false)
   const processedTokenRef = useRef<string | null>(null)
@@ -17,7 +13,6 @@ function VerificationContent() {
   const [siteKey, setSiteKey] = useState('')
   const [error, setError] = useState('')
   const [verifying, setVerifying] = useState(false)
-  const [widgetLoaded, setWidgetLoaded] = useState(false)
   const [rayId, setRayId] = useState<string | null>(null)
   const [configurationUnavailable, setConfigurationUnavailable] = useState(false)
 
@@ -29,6 +24,7 @@ function VerificationContent() {
       try {
         const response = await fetch('/api/turnstile/site-key', {
           cache: 'no-store',
+          credentials: 'same-origin',
         })
 
         if (!response.ok) {
@@ -82,7 +78,7 @@ function VerificationContent() {
         redirectTimerRef.current = null
       }
     }
-  }, [router])
+  }, [])
 
   // Verify the Turnstile token using the backend.
   const verifyToken = async (token: string) => {
@@ -110,6 +106,7 @@ function VerificationContent() {
         },
         body: JSON.stringify({ token }),
         cache: 'no-store',
+        credentials: 'same-origin',
       })
 
       const result = (await response.json().catch(() => ({}))) as {
@@ -206,7 +203,6 @@ function VerificationContent() {
                 ref={turnstileRef}
                 siteKey={siteKey}
                 onWidgetLoad={() => {
-                  setWidgetLoaded(true)
                   setError('')
                 }}
                 onSuccess={verifyToken}

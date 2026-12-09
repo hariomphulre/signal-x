@@ -202,6 +202,7 @@ export default function LoginPage() {
         '/api/auth/login-challenge',
         {
           method: 'POST',
+          credentials: 'same-origin',
           headers: {
             'Content-Type': 'application/json',
           },
@@ -238,6 +239,7 @@ export default function LoginPage() {
         '/api/auth/login-verify',
         {
           method: 'POST',
+          credentials: 'same-origin',
           headers: {
             'Content-Type': 'application/json',
           },
@@ -294,6 +296,7 @@ export default function LoginPage() {
     try {
       const res = await fetch('/api/auth/guest-login', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: {
           'Content-Type': 'application/json',
         },
