@@ -53,11 +53,12 @@ export async function POST(request: NextRequest) {
     if (!storedChallenge) {
       return NextResponse.json({ error: 'Enrollment challenge expired. Start a new enrollment.' }, { status: 410 })
     }
-
+    const userID = new Uint8Array(enrollment.webauthnUserHandle.length)
+    userID.set(enrollment.webauthnUserHandle)
     const options = await generateRegistrationOptions({
       rpName: process.env.WEBAUTHN_RPNAME || 'Signal-X',
       rpID,
-      userID: enrollment.webauthnUserHandle,
+      userID,
       userName: `signalx-qr-${enrollmentId}`,
       userDisplayName: 'Signal-X QR Login',
       challenge: storedChallenge.challenge,
