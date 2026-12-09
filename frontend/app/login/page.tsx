@@ -382,6 +382,7 @@ export default function LoginPage() {
                       id="login-username"
                       name="username"
                       type="text"
+                      placeholder='Enter username'
                       value={username}
                       onChange={(e) => setUsername(e.target.value)}
                       autoComplete="username"
