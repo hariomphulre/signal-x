@@ -12,6 +12,7 @@ import React, { useState } from 'react'
 import { RiFingerprintFill } from 'react-icons/ri'
 import { GoPasskeyFill } from 'react-icons/go'
 import { MdKey } from 'react-icons/md'
+import QrLoginPanel from '@/components/auth/QrLoginPanel'
 
 type AuthSuccessPayload = {
   sessionId: string
@@ -52,103 +53,6 @@ function asAuthSuccess(
   }
 }
 
-/* Decorative dummy QR code */
-function createDummyQR(): boolean[][] {
-  const size = 29
-
-  const matrix = Array.from(
-    { length: size },
-    () => Array<boolean>(size).fill(false)
-  )
-
-  const reserved = Array.from(
-    { length: size },
-    () => Array<boolean>(size).fill(false)
-  )
-
-  const addFinder = (ox: number, oy: number) => {
-    for (let y = -1; y <= 7; y++) {
-      for (let x = -1; x <= 7; x++) {
-        const px = ox + x
-        const py = oy + y
-
-        if (
-          px < 0 ||
-          px >= size ||
-          py < 0 ||
-          py >= size
-        ) {
-          continue
-        }
-
-        reserved[py][px] = true
-
-        if (x >= 0 && x <= 6 && y >= 0 && y <= 6) {
-          matrix[py][px] =
-            x === 0 ||
-            x === 6 ||
-            y === 0 ||
-            y === 6 ||
-            (x >= 2 && x <= 4 && y >= 2 && y <= 4)
-        }
-      }
-    }
-  }
-
-  addFinder(0, 0)
-  addFinder(22, 0)
-  addFinder(0, 22)
-
-  for (let y = 0; y < size; y++) {
-    for (let x = 0; x < size; x++) {
-      if (reserved[y][x]) continue
-
-      matrix[y][x] =
-        ((x * x * 3 + y * y * 5 + x * y * 7 + x * 13 + y * 17) % 11) < 5
-    }
-  }
-
-  return matrix
-}
-
-const QR_MATRIX = createDummyQR()
-
-function DummyQRCode() {
-  return (
-    <div className="relative mx-auto h-[212px] w-[212px] rounded-[5px] bg-white p-[10px] shadow-sm">
-      <svg
-        viewBox="0 0 29 29"
-        className="h-full w-full"
-        xmlns="http://www.w3.org/2000/svg"
-        aria-label="Decorative Signal-X QR placeholder"
-        role="img"
-      >
-        <rect width="29" height="29" fill="white" />
-
-        {QR_MATRIX.flatMap((row, y) =>
-          row.map((filled, x) =>
-            filled ? (
-              <rect
-                key={`${x}-${y}`}
-                x={x}
-                y={y}
-                width="1"
-                height="1"
-                fill="#090B10"
-              />
-            ) : null
-          )
-        )}
-      </svg>
-
-      <div className="absolute left-1/2 top-1/2 flex h-[43px] w-[43px] -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-lg border-[4px] border-white bg-[#22252B] shadow-md">
-        <span className="text-[12px] font-black tracking-tight text-white">
-          SX
-        </span>
-      </div>
-    </div>
-  )
-}
 
 export default function LoginPage() {
   const router = useRouter()
@@ -474,7 +378,10 @@ export default function LoginPage() {
               id="qr-login"
               className="flex flex-col items-center justify-center border-t border-[#45474D] px-7 py-9 text-center min-[850px]:border-l min-[850px]:border-t-0"
             >
-              <DummyQRCode />
+              <QrLoginPanel
+                onAuthenticated={persistAndGo}
+                disabled={isBusy}
+              />
 
               <h2 className="mt-9 text-[28px] font-bold leading-tight tracking-tight text-[#F5F5F5]">
                 Log in with QR
