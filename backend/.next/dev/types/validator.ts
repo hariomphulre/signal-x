@@ -124,6 +124,114 @@ type RouteHandlerConfig<Route extends AppRouteHandlerRoutes = AppRouteHandlerRou
   type __Unused = __Check
 }
 
+// Validate ../../../app/api/auth/qr-enrollment/cancel/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/auth/qr-enrollment/cancel">> = Specific
+  const handler = {} as typeof import("../../../app/api/auth/qr-enrollment/cancel/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../app/api/auth/qr-enrollment/options/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/auth/qr-enrollment/options">> = Specific
+  const handler = {} as typeof import("../../../app/api/auth/qr-enrollment/options/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../app/api/auth/qr-enrollment/start/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/auth/qr-enrollment/start">> = Specific
+  const handler = {} as typeof import("../../../app/api/auth/qr-enrollment/start/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../app/api/auth/qr-enrollment/status/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/auth/qr-enrollment/status">> = Specific
+  const handler = {} as typeof import("../../../app/api/auth/qr-enrollment/status/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../app/api/auth/qr-enrollment/verify/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/auth/qr-enrollment/verify">> = Specific
+  const handler = {} as typeof import("../../../app/api/auth/qr-enrollment/verify/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../app/api/auth/qr-login/accounts/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/auth/qr-login/accounts">> = Specific
+  const handler = {} as typeof import("../../../app/api/auth/qr-login/accounts/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../app/api/auth/qr-login/cancel/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/auth/qr-login/cancel">> = Specific
+  const handler = {} as typeof import("../../../app/api/auth/qr-login/cancel/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../app/api/auth/qr-login/complete/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/auth/qr-login/complete">> = Specific
+  const handler = {} as typeof import("../../../app/api/auth/qr-login/complete/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../app/api/auth/qr-login/mobile-options/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/auth/qr-login/mobile-options">> = Specific
+  const handler = {} as typeof import("../../../app/api/auth/qr-login/mobile-options/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../app/api/auth/qr-login/mobile-verify/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/auth/qr-login/mobile-verify">> = Specific
+  const handler = {} as typeof import("../../../app/api/auth/qr-login/mobile-verify/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../app/api/auth/qr-login/start/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/auth/qr-login/start">> = Specific
+  const handler = {} as typeof import("../../../app/api/auth/qr-login/start/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../app/api/auth/qr-login/status/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/auth/qr-login/status">> = Specific
+  const handler = {} as typeof import("../../../app/api/auth/qr-login/status/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
 // Validate ../../../app/api/auth/register-challenge/route.ts
 {
   type __IsExpected<Specific extends RouteHandlerConfig<"/api/auth/register-challenge">> = Specific
