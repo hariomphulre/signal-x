@@ -383,15 +383,7 @@ export default function LoginPage() {
                 disabled={isBusy}
               />
 
-              <h2 className="mt-9 text-[28px] font-bold leading-tight tracking-tight text-[#F5F5F5]">
-                Log in with QR
-                <br />
-                Code
-              </h2>
-
-              <p className="mt-3 max-w-[265px] text-[16px] leading-[24px] text-[#B9BBC2]">
-                Scan this with mobile to direct fingerprint login.
-              </p>
+              
 
             </div>
           </div>
