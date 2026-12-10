@@ -326,7 +326,7 @@ export default function QrAuthenticatorEnrollment({
               2. Confirm that the pairing code shown on both screens matches.
             </p>
 
-            <div className="mt-4 rounded-lg border border-[#3B4655] bg-[#101820] p-3">
+            <div className="mt-4 rounded-lg border border-[#3B4655] bg-[#101820] p-2">
               <p className="text-xs uppercase tracking-wider text-[#9AA0A6]">
                 Pairing code
               </p>

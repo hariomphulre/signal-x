@@ -239,7 +239,7 @@ export default function LoginPage() {
 
       {/* Top-left Website Name */}
       <header className="absolute left-0 top-0 z-20 flex h-[65px] w-full items-center px-8">
-        <span className="text-[21px] font-semibold tracking-[-0.5px] text-[#E8EAED]">
+        <span className="text-[28px] font-semibold tracking-[-0.5px] text-[#E8EAED]">
           Signal-X
         </span>
       </header>
@@ -376,7 +376,7 @@ export default function LoginPage() {
             {/* RIGHT: QR Code */}
             <div
               id="qr-login"
-              className="flex flex-col items-center justify-center border-t border-[#45474D] px-7 py-9 text-center min-[850px]:border-l min-[850px]:border-t-0"
+              className="flex flex-col items-center justify-center border-t border-[#45474D] px-7 py-7 text-center min-[850px]:border-l min-[850px]:border-t-0"
             >
               <QrLoginPanel
                 onAuthenticated={persistAndGo}

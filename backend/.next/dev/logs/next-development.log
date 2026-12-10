@@ -1,2 +1,2 @@
-{"timestamp":"00:00:00.458","source":"Server","level":"WARN","message":"⚠ The \"middleware\" file convention is deprecated. Please use \"proxy\" instead. Learn more: https://nextjs.org/docs/messages/middleware-to-proxy"}
-{"timestamp":"00:00:00.553","source":"Server","level":"LOG","message":""}
+{"timestamp":"00:00:00.600","source":"Server","level":"WARN","message":"⚠ The \"middleware\" file convention is deprecated. Please use \"proxy\" instead. Learn more: https://nextjs.org/docs/messages/middleware-to-proxy"}
+{"timestamp":"00:00:00.784","source":"Server","level":"LOG","message":""}
