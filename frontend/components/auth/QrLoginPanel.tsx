@@ -255,12 +255,6 @@ export default function QrLoginPanel({
   return (
     <div className="flex w-full flex-col items-center text-center">
       <p className="text-[11px] font-semibold tracking-[0.2em] text-[#A6A6A6]">SECURE ACCESS</p>
-      <h2 className="mt-2 text-[25px] font-bold leading-tight tracking-tight text-[#F5F5F5]">
-        Log in with QR Code
-      </h2>
-      <p className="mt-2 max-w-[280px] text-[14px] leading-6 text-[#B9BBC2]">
-        Scan with your registered mobile authenticator and verify using your device passkey.
-      </p>
 
       {status === 'starting' && (
         <div className="mt-7 flex h-[212px] w-[212px] items-center justify-center rounded-lg border border-[#34373D] bg-[#191B20] text-sm text-[#A6A6A6]">
@@ -340,9 +334,6 @@ export default function QrLoginPanel({
         </button>
       )}
 
-      <p className="mt-7 text-[11px] leading-5 text-[#858B96]">
-        Your biometric verification stays on your mobile device. Signal-X receives only the WebAuthn authentication result.
-      </p>
     </div>
   )
 }
