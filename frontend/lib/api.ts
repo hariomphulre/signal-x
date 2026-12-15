@@ -21,17 +21,47 @@ export interface LogsResponse {
   limit: number;
 }
 
+export type ChallanStatus = 'pending' | 'received' | 'rejected';
+export type ChallanViolationType =
+  | 'Over Speeding'
+  | 'No Helmet'
+  | 'Triple Riding'
+  | 'Red Light Violation';
+
 export interface Challan {
   id: string;
+  challanId: number;
+  challanNumber: string;
   dateTime: string;
+  issueDate: string | null;
+  deadline: string | null;
   location: string | null;
+  signalCode: string | null;
   licenseNo: string;
   vehicleType: string | null;
-  violationType: string;
+  violationType: ChallanViolationType | string;
+  violationDescription: string | null;
   fineAmount: number;
-  status: 'pending' | 'received' | 'rejected';
   penaltyAmount: number;
+  totalAmount: number;
+  penaltyPoints: number;
+  status: ChallanStatus;
+  deadlineCrossed: boolean;
+  daysOverdue: number;
+  officerName: string | null;
+  capturedSpeed: number | null;
   paymentDate: string | null;
+  paymentMode: string | null;
+  rejectionReason: string | null;
+  vehicleImagePath: string | null;
+  licensePlatePath: string | null;
+  ownerName?: string | null;
+  vehicleMake?: string | null;
+  vehicleModel?: string | null;
+  vehicleYear?: number | null;
+  vehicleColor?: string | null;
+  fuelType?: string | null;
+  rcStatus?: string | null;
 }
 
 export interface ChallansResponse {
@@ -42,11 +72,60 @@ export interface ChallansResponse {
 }
 
 export interface ChallanStats {
+  total: number;
   pending: number;
   received: number;
   rejected: number;
+  overdue: number;
   totalFines: number;
+  totalPenalties: number;
   collectedFines: number;
+  pendingFines: number;
+}
+
+export interface VehicleChallanTypeBreakdown {
+  violationType: string;
+  count: number;
+  pendingCount: number;
+  paidCount: number;
+  rejectedCount: number;
+  totalAmount: number;
+}
+
+export interface VehicleChallanSummary {
+  totalChallans: number;
+  pendingChallans: number;
+  paidChallans: number;
+  rejectedChallans: number;
+  deadlineCrossCount: number;
+  totalBaseFine: number;
+  totalExtraCharges: number;
+  totalPayable: number;
+  totalPaidAmount: number;
+  totalPendingAmount: number;
+  totalPenaltyPoints: number;
+  byViolationType: VehicleChallanTypeBreakdown[];
+}
+
+export interface VehicleRcInfo {
+  licenseNo: string;
+  ownerName: string | null;
+  vehicleType: string | null;
+  make: string | null;
+  model: string | null;
+  year: number | null;
+  color: string | null;
+  fuelType: string | null;
+  chassisNumber: string | null;
+  engineNumber: string | null;
+  rcStatus: string | null;
+  registeredAt: string | null;
+}
+
+export interface VehicleChallanProfile {
+  vehicle: VehicleRcInfo;
+  summary: VehicleChallanSummary;
+  challans: Challan[];
 }
 
 export interface Accident {
@@ -178,18 +257,85 @@ export const getChallans = async (params?: {
   limit?: number;
   search?: string;
   status?: string;
+  vehicleType?: string;
+  violationType?: string;
+  speeding?: boolean;
+  helmetless?: boolean;
+  redLight?: boolean;
+  tripling?: boolean;
+  overdue?: boolean;
+  from?: string;
+  to?: string;
+  signalCode?: string;
+  location?: string;
 }): Promise<ChallansResponse> => {
   const finalParams = {
     page: params?.page ?? 1,
-    limit: Math.min(params?.limit ?? 20, 100),
+    limit: Math.min(params?.limit ?? 50, 100),
     ...params,
   };
   const response = await axiosInstance.get('/api/challans', { params: finalParams });
   return response.data;
 };
 
-export const getChallanStats = async (): Promise<ChallanStats> => {
-  const response = await axiosInstance.get('/api/challans/stats');
+export const getChallanStats = async (params?: {
+  search?: string;
+  status?: string;
+  vehicleType?: string;
+  violationType?: string;
+  speeding?: boolean;
+  helmetless?: boolean;
+  redLight?: boolean;
+  tripling?: boolean;
+  overdue?: boolean;
+  from?: string;
+  to?: string;
+  signalCode?: string;
+  location?: string;
+}): Promise<ChallanStats> => {
+  const response = await axiosInstance.get('/api/challans/stats', { params });
+  return response.data;
+};
+
+export const getChallanById = async (id: string): Promise<Challan> => {
+  const response = await axiosInstance.get(`/api/challans/${encodeURIComponent(id)}`);
+  return response.data;
+};
+
+export const getVehicleChallanProfile = async (licenseNo: string): Promise<VehicleChallanProfile> => {
+  const response = await axiosInstance.get(
+    `/api/challans/vehicle/${encodeURIComponent(licenseNo)}`
+  );
+  return response.data;
+};
+
+export const createChallan = async (payload: {
+  licenseNo: string;
+  vehicleType?: string;
+  ownerName?: string;
+  violationType: string;
+  violationDescription?: string;
+  fineAmount?: number;
+  penaltyPoints?: number;
+  location: string;
+  signalCode?: string;
+  officerName?: string;
+  capturedSpeed?: number;
+  dueDate?: string;
+}): Promise<Challan> => {
+  const response = await axiosInstance.post('/api/challans', payload);
+  return response.data;
+};
+
+export const updateChallanStatus = async (
+  id: string,
+  payload: {
+    status: ChallanStatus;
+    paymentMode?: string;
+    rejectionReason?: string;
+  }
+): Promise<Challan> => {
+  const response = await axiosInstance.patch(`/api/challans/${encodeURIComponent(id)}`, payload);
   return response.data;
 };
 

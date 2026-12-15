@@ -1,2 +1,129 @@
-{"timestamp":"00:00:00.600","source":"Server","level":"WARN","message":"⚠ The \"middleware\" file convention is deprecated. Please use \"proxy\" instead. Learn more: https://nextjs.org/docs/messages/middleware-to-proxy"}
-{"timestamp":"00:00:00.784","source":"Server","level":"LOG","message":""}
+{"timestamp":"00:00:00.607","source":"Server","level":"WARN","message":"⚠ The \"middleware\" file convention is deprecated. Please use \"proxy\" instead. Learn more: https://nextjs.org/docs/messages/middleware-to-proxy"}
+{"timestamp":"00:00:00.686","source":"Server","level":"LOG","message":""}
+{"timestamp":"00:00:43.239","source":"Server","level":"LOG","message":"[2026-12-15T10:06:51.361Z] POST /api/auth/qr-login/start"}
+{"timestamp":"00:00:51.507","source":"Server","level":"LOG","message":"[2026-12-15T10:06:59.629Z] POST /api/auth/guest-login"}
+{"timestamp":"00:00:51.880","source":"Server","level":"LOG","message":"🔗 Resolved ep-winter-king-aoyb9jyh-pooler.c-2.ap-southeast-1.aws.neon.tech → 3.0.167.45 (system DNS)"}
+{"timestamp":"00:00:51.882","source":"Server","level":"LOG","message":"🔗 Neon pooler: ep-winter-king-aoyb9jyh-pooler.c-2.ap-southeast-1.aws.neon.tech @ 3.0.167.45"}
+{"timestamp":"00:00:53.966","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:00:54.632","source":"Server","level":"ERROR","message":"(node:94069) [DEP0169] DeprecationWarning: `url.parse()` behavior is not standardized and prone to errors that have security implications. Use the WHATWG URL API instead. CVEs are not issued for `url.parse()` vulnerabilities.\n(Use `node --trace-deprecation ...` to show where the warning was created)"}
+{"timestamp":"00:00:54.634","source":"Server","level":"WARN","message":"⚠️ Redis error: \"connect ECONNREFUSED 127.0.0.1:6379\""}
+{"timestamp":"00:00:54.835","source":"Server","level":"WARN","message":"⚠️ Redis error: \"connect ECONNREFUSED 127.0.0.1:6379\""}
+{"timestamp":"00:00:55.235","source":"Server","level":"WARN","message":"⚠️ Redis error: \"connect ECONNREFUSED 127.0.0.1:6379\""}
+{"timestamp":"00:00:55.837","source":"Server","level":"WARN","message":"⚠️ Redis error: \"connect ECONNREFUSED 127.0.0.1:6379\""}
+{"timestamp":"00:00:55.837","source":"Server","level":"WARN","message":"⚠️ Redis session write failed: \"Connection is closed.\""}
+{"timestamp":"00:00:58.343","source":"Server","level":"LOG","message":"[2026-12-15T10:07:06.465Z] GET /api/analytics/stats"}
+{"timestamp":"00:00:58.351","source":"Server","level":"LOG","message":"[2026-12-15T10:07:06.473Z] GET /api/analytics/violations"}
+{"timestamp":"00:00:58.354","source":"Server","level":"LOG","message":"[2026-12-15T10:07:06.477Z] GET /api/analytics/vehicle-types"}
+{"timestamp":"00:00:58.357","source":"Server","level":"LOG","message":"[2026-12-15T10:07:06.480Z] GET /api/analytics/hourly-traffic"}
+{"timestamp":"00:00:58.359","source":"Server","level":"LOG","message":"[2026-12-15T10:07:06.482Z] GET /api/analytics/speed-distribution"}
+{"timestamp":"00:00:58.911","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"00:00:58.913","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"00:00:58.913","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"00:00:58.913","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"00:00:58.913","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"00:00:59.154","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"00:01:00.587","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:01:00.587","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:01:00.587","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:01:00.587","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:01:00.792","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"00:01:00.804","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"00:01:00.837","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"00:01:00.862","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"00:01:03.136","source":"Server","level":"LOG","message":"[2026-12-15T10:07:11.258Z] GET /api/challans"}
+{"timestamp":"00:01:03.140","source":"Server","level":"LOG","message":"[2026-12-15T10:07:11.262Z] GET /api/challans/stats"}
+{"timestamp":"00:01:03.332","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:01:03.359","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:01:03.813","source":"Server","level":"WARN","message":"⚠️ Failed to invalidate challan Redis cache: \"Connection is closed.\""}
+{"timestamp":"00:01:03.875","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:01:03.961","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:02:25.093","source":"Server","level":"LOG","message":"[2026-12-15T10:08:33.215Z] GET /api/challans/vehicle/RJ-14-MN-6789"}
+{"timestamp":"00:02:25.622","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:02:26.711","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:02:27.943","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:02:28.122","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:04:39.236","source":"Server","level":"LOG","message":"[2026-12-15T10:10:47.359Z] GET /api/logs"}
+{"timestamp":"00:04:40.110","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:04:40.111","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:04:47.001","source":"Server","level":"LOG","message":"[2026-12-15T10:10:55.124Z] GET /api/challans"}
+{"timestamp":"00:04:47.003","source":"Server","level":"LOG","message":"[2026-12-15T10:10:55.126Z] GET /api/challans/stats"}
+{"timestamp":"00:04:47.011","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:04:47.015","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:04:47.273","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:04:48.536","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:04:48.841","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:05:28.631","source":"Server","level":"LOG","message":"[2026-12-15T10:11:36.754Z] GET /api/analytics/stats"}
+{"timestamp":"00:05:28.636","source":"Server","level":"LOG","message":"[2026-12-15T10:11:36.759Z] GET /api/analytics/violations"}
+{"timestamp":"00:05:28.643","source":"Server","level":"LOG","message":"[2026-12-15T10:11:36.765Z] GET /api/analytics/vehicle-types"}
+{"timestamp":"00:05:28.645","source":"Server","level":"LOG","message":"[2026-12-15T10:11:36.768Z] GET /api/analytics/hourly-traffic"}
+{"timestamp":"00:05:28.649","source":"Server","level":"LOG","message":"[2026-12-15T10:11:36.772Z] GET /api/analytics/speed-distribution"}
+{"timestamp":"00:05:28.666","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"00:05:28.673","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"00:05:28.679","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"00:05:28.683","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"00:05:28.686","source":"Server","level":"WARN","message":"⚠️ Cache read error: \"Connection is closed.\""}
+{"timestamp":"00:05:30.110","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:05:30.111","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:05:30.111","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:05:30.111","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:05:30.111","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:05:30.315","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"00:05:30.317","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"00:05:30.318","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"00:05:30.320","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"00:05:30.321","source":"Server","level":"WARN","message":"⚠️ Cache write error: \"Connection is closed.\""}
+{"timestamp":"00:05:42.207","source":"Server","level":"LOG","message":"[2026-12-15T10:11:50.329Z] GET /api/logs"}
+{"timestamp":"00:05:43.884","source":"Server","level":"LOG","message":"[2026-12-15T10:11:52.007Z] GET /api/challans"}
+{"timestamp":"00:05:43.886","source":"Server","level":"LOG","message":"[2026-12-15T10:11:52.009Z] GET /api/challans/stats"}
+{"timestamp":"00:05:43.894","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:05:43.898","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:05:44.192","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:05:44.194","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:05:54.249","source":"Server","level":"LOG","message":"[2026-12-15T10:12:02.372Z] GET /api/accidents"}
+{"timestamp":"00:05:54.252","source":"Server","level":"LOG","message":"[2026-12-15T10:12:02.374Z] GET /api/accidents/stats"}
+{"timestamp":"00:06:01.337","source":"Server","level":"LOG","message":"[2026-12-15T10:12:09.459Z] GET /api/challans"}
+{"timestamp":"00:06:01.339","source":"Server","level":"LOG","message":"[2026-12-15T10:12:09.461Z] GET /api/challans/stats"}
+{"timestamp":"00:06:01.346","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:06:01.349","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:06:01.631","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:06:01.832","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:06:11.956","source":"Server","level":"LOG","message":"[2026-12-15T10:12:20.079Z] GET /api/challans"}
+{"timestamp":"00:06:11.959","source":"Server","level":"LOG","message":"[2026-12-15T10:12:20.081Z] GET /api/challans/stats"}
+{"timestamp":"00:06:11.965","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:06:11.973","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:06:12.302","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:06:12.304","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:06:24.087","source":"Server","level":"LOG","message":"[2026-12-15T10:12:32.209Z] GET /api/challans/vehicle/RJ-14-MN-6789"}
+{"timestamp":"00:06:24.106","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:06:24.594","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:10:13.586","source":"Server","level":"LOG","message":"[2026-12-15T10:16:21.707Z] GET /api/iam/roles"}
+{"timestamp":"00:10:13.590","source":"Server","level":"LOG","message":"[2026-12-15T10:16:21.712Z] GET /api/iam/identities"}
+{"timestamp":"00:10:14.992","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:10:14.992","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:10:25.967","source":"Server","level":"LOG","message":"[2026-12-15T10:16:34.090Z] POST /api/iam/fingerprint-challenge"}
+{"timestamp":"00:10:45.270","source":"Server","level":"LOG","message":"[2026-12-15T10:16:53.392Z] POST /api/iam/fingerprint-challenge"}
+{"timestamp":"00:10:56.490","source":"Server","level":"LOG","message":"[2026-12-15T10:17:04.612Z] GET /api/sessions"}
+{"timestamp":"00:11:02.288","source":"Server","level":"LOG","message":"[2026-12-15T10:17:10.410Z] GET /api/sessions"}
+{"timestamp":"00:11:04.224","source":"Server","level":"LOG","message":"[2026-12-15T10:17:12.347Z] GET /api/iam/identities"}
+{"timestamp":"00:11:04.227","source":"Server","level":"LOG","message":"[2026-12-15T10:17:12.349Z] GET /api/iam/roles"}
+{"timestamp":"00:11:05.381","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:11:34.676","source":"Server","level":"LOG","message":"[2026-12-15T10:17:42.799Z] GET /api/challans"}
+{"timestamp":"00:11:34.679","source":"Server","level":"LOG","message":"[2026-12-15T10:17:42.801Z] GET /api/challans/stats"}
+{"timestamp":"00:11:34.685","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:11:34.690","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:11:35.710","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:11:35.894","source":"Server","level":"LOG","message":"✅ Connected to PostgreSQL (Neon pooler)"}
+{"timestamp":"00:11:35.894","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:11:36.031","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:11:38.720","source":"Server","level":"LOG","message":"[2026-12-15T10:17:46.842Z] GET /api/challans"}
+{"timestamp":"00:11:38.722","source":"Server","level":"LOG","message":"[2026-12-15T10:17:46.845Z] GET /api/challans/stats"}
+{"timestamp":"00:11:38.729","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:11:38.734","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:11:39.032","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:11:39.034","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:11:40.877","source":"Server","level":"LOG","message":"[2026-12-15T10:17:48.999Z] GET /api/challans"}
+{"timestamp":"00:11:40.878","source":"Server","level":"LOG","message":"[2026-12-15T10:17:49.001Z] GET /api/challans/stats"}
+{"timestamp":"00:11:40.884","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:11:40.890","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
+{"timestamp":"00:11:41.218","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:11:41.220","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}

@@ -30,7 +30,8 @@ CREATE TABLE IF NOT EXISTS vehicle_logs (
 CREATE TABLE IF NOT EXISTS vehicle_challan_details (
   challan_id          SERIAL PRIMARY KEY,
   registration_number VARCHAR(20) REFERENCES vehicle_rc_details(registration_number) ON DELETE CASCADE,
-  challan_number      VARCHAR(50) UNIQUE NOT NULL,
+  challan_number      VARCHAR(10) UNIQUE NOT NULL CHECK (challan_number ~ '^[A-Z0-9]{10}$'),
+  log_id              INT REFERENCES vehicle_logs(log_id) ON DELETE SET NULL,
   violation_type      VARCHAR(60) CHECK (violation_type IN (
     'No Helmet','Triple Riding','Red Light Violation','Over Speeding'
   )),
@@ -40,12 +41,18 @@ CREATE TABLE IF NOT EXISTS vehicle_challan_details (
   penalty_points      INT DEFAULT 0,
   challan_status      VARCHAR(20) CHECK (challan_status IN ('pending','received','rejected')) DEFAULT 'pending',
   location            VARCHAR(150),
+  signal_code         VARCHAR(30),
   officer_name        VARCHAR(100),
+  captured_speed      NUMERIC(6,2),
+  vehicle_image_path  VARCHAR(300),
+  license_plate_path  VARCHAR(300),
+  rejection_reason    TEXT,
   issue_date          DATE DEFAULT CURRENT_DATE,
   due_date            DATE,
   payment_date        TIMESTAMP,
   payment_mode        VARCHAR(50),
-  created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  updated_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS accidents (
@@ -101,6 +108,11 @@ CREATE INDEX IF NOT EXISTS idx_accidents_occurred_at ON accidents(occurred_at DE
 CREATE INDEX IF NOT EXISTS idx_accidents_severity ON accidents(severity);
 CREATE INDEX IF NOT EXISTS idx_challans_created_at ON vehicle_challan_details(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_challans_status ON vehicle_challan_details(challan_status);
+CREATE INDEX IF NOT EXISTS idx_challans_reg_no ON vehicle_challan_details(registration_number);
+CREATE INDEX IF NOT EXISTS idx_challans_due_date ON vehicle_challan_details(due_date);
+CREATE INDEX IF NOT EXISTS idx_challans_signal_code ON vehicle_challan_details(signal_code);
+CREATE INDEX IF NOT EXISTS idx_challans_violation_type ON vehicle_challan_details(violation_type);
+CREATE INDEX IF NOT EXISTS idx_challans_challan_number ON vehicle_challan_details(challan_number);
 
 -- IAM tables
 CREATE TABLE IF NOT EXISTS users (

@@ -48,7 +48,8 @@ const migrate = async (): Promise<void> => {
       CREATE TABLE IF NOT EXISTS vehicle_challan_details (
         challan_id          SERIAL     PRIMARY KEY,
         registration_number VARCHAR(20) REFERENCES vehicle_rc_details(registration_number) ON DELETE CASCADE,
-        challan_number      VARCHAR(50) UNIQUE NOT NULL,
+        challan_number      VARCHAR(10) UNIQUE NOT NULL CHECK (challan_number ~ '^[A-Z0-9]{10}$'),
+        log_id              INT        REFERENCES vehicle_logs(log_id) ON DELETE SET NULL,
         violation_type      VARCHAR(60) CHECK (violation_type IN (
                               'No Helmet','Triple Riding','Red Light Violation','Over Speeding'
                             )),
@@ -58,14 +59,30 @@ const migrate = async (): Promise<void> => {
         penalty_points      INT           DEFAULT 0,
         challan_status      VARCHAR(20)   CHECK (challan_status IN ('pending','received','rejected')) DEFAULT 'pending',
         location            VARCHAR(150),
+        signal_code         VARCHAR(30),
         officer_name        VARCHAR(100),
+        captured_speed      NUMERIC(6,2),
+        vehicle_image_path  VARCHAR(300),
+        license_plate_path  VARCHAR(300),
+        rejection_reason    TEXT,
         issue_date          DATE          DEFAULT CURRENT_DATE,
         due_date            DATE,
         payment_date        TIMESTAMP,
         payment_mode        VARCHAR(50),
-        created_at          TIMESTAMP     DEFAULT CURRENT_TIMESTAMP
+        created_at          TIMESTAMP     DEFAULT CURRENT_TIMESTAMP,
+        updated_at          TIMESTAMP     DEFAULT CURRENT_TIMESTAMP
       );
     `);
+    await client.query(`
+      ALTER TABLE vehicle_challan_details
+        ADD COLUMN IF NOT EXISTS log_id INT REFERENCES vehicle_logs(log_id) ON DELETE SET NULL,
+        ADD COLUMN IF NOT EXISTS signal_code VARCHAR(30),
+        ADD COLUMN IF NOT EXISTS captured_speed NUMERIC(6,2),
+        ADD COLUMN IF NOT EXISTS vehicle_image_path VARCHAR(300),
+        ADD COLUMN IF NOT EXISTS license_plate_path VARCHAR(300),
+        ADD COLUMN IF NOT EXISTS rejection_reason TEXT,
+        ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP;
+    `).catch(() => undefined);
     console.log(' [3/7] vehicle_challan_details');
 
     // ── 4. accidents ──────────────────────────────────────────────────────────
@@ -425,6 +442,26 @@ const migrate = async (): Promise<void> => {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_challans_status 
       ON vehicle_challan_details(challan_status)`);
     console.log('  ✓ idx_challans_status');
+
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_challans_reg_no
+      ON vehicle_challan_details(registration_number)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_challans_due_date
+      ON vehicle_challan_details(due_date)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_challans_signal_code
+      ON vehicle_challan_details(signal_code)`);
+    await client.query(`
+      UPDATE vehicle_challan_details
+      SET challan_number = 'CH26' || UPPER(SUBSTRING(MD5(challan_id::text || ':' || COALESCE(challan_number, '')), 1, 6))
+      WHERE challan_number !~ '^[A-Z0-9]{10}$';
+    `).catch(() => undefined);
+    await client.query(`
+      ALTER TABLE vehicle_challan_details
+        ALTER COLUMN challan_number TYPE VARCHAR(10);
+    `).catch(() => undefined);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_challans_violation_type
+      ON vehicle_challan_details(violation_type)`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_challans_challan_number
+      ON vehicle_challan_details(challan_number)`);
 
     // Foreign key indexes (for JOINs)
     await client.query(`CREATE INDEX IF NOT EXISTS idx_vehicle_images_log_id 

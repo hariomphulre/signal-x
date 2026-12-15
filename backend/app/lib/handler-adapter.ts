@@ -14,7 +14,8 @@ export type ExpressHandler = (
 
 export async function handleRequest(
   request: NextRequest,
-  handler: ExpressHandler
+  handler: ExpressHandler,
+  params: Record<string, string> = {}
 ) {
   try {
     // Convert NextRequest to Express-like request object
@@ -27,7 +28,7 @@ export async function handleRequest(
       url: request.nextUrl.pathname + request.nextUrl.search,
       query: Object.fromEntries(request.nextUrl.searchParams),
       body,
-      params: {},
+      params,
       headers: Object.fromEntries(request.headers.entries()),
     };
 
