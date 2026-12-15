@@ -127,3 +127,5 @@
 {"timestamp":"00:11:40.890","source":"Server","level":"WARN","message":"⚠️ Challan Redis read error: \"Connection is closed.\""}
 {"timestamp":"00:11:41.218","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
 {"timestamp":"00:11:41.220","source":"Server","level":"WARN","message":"⚠️ Challan Redis write error: \"Connection is closed.\""}
+{"timestamp":"00:20:21.468","source":"Server","level":"LOG","message":"[2026-12-15T10:26:29.591Z] POST /api/auth/logout"}
+{"timestamp":"00:20:21.494","source":"Server","level":"LOG","message":"[2026-12-15T10:26:29.617Z] POST /api/auth/logout"}
