@@ -1,9 +1,10 @@
 'use client';
 
+import MapBasemap from '@/map/MapBasemap';
+
 import { useEffect } from 'react';
 import {
   MapContainer,
-  TileLayer,
   Polyline,
   Polygon,
   CircleMarker,
@@ -14,7 +15,6 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { SquareLocation } from '@/map/squareLocations';
 
-const DARK_TILES = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
 
 const SQUARE_ZOOM = 18;
 
@@ -100,12 +100,7 @@ export default function RealSquareMap({ square }: RealSquareMapProps) {
         className="square-leaflet-map h-full w-full"
         style={{ background: '#0a0f14' }}
       >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; CARTO'
-          url={DARK_TILES}
-          subdomains="abcd"
-          maxZoom={20}
-        />
+        <MapBasemap />
 
         <MapFocus lat={square.lat} lng={square.lng} />
 

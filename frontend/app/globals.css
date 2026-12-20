@@ -30,3 +30,8 @@ body {
 .gcloud-card {
   @apply bg-white dark:bg-[#292a2d] border border-[#dadce0] dark:border-[#3c4043] rounded-lg transition-colors;
 }
+
+/* Apply the dark treatment to OSM tiles only, leaving map overlays unchanged. */
+.osm-dark-basemap {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9);
+}

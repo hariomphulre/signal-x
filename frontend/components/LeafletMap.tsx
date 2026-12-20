@@ -1,7 +1,9 @@
 'use client'
 
+import MapBasemap from '@/map/MapBasemap'
+
 import { useState, useEffect } from 'react'
-import { MapContainer, TileLayer, CircleMarker, Popup, Tooltip } from 'react-leaflet'
+import { MapContainer, CircleMarker, Popup, Tooltip } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import { getHotspots, type Hotspot } from '@/lib/api'
 
@@ -83,10 +85,7 @@ export default function LeafletMap() {
         scrollWheelZoom
         className="w-full h-full"
       >
-        <TileLayer
-          attribution='&copy; OpenStreetMap'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
+        <MapBasemap dark={false} />
 
         {trafficHotspots.map((hotspot, index) => (
           <CircleMarker

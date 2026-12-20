@@ -1,7 +1,9 @@
 'use client'
 
+import MapBasemap from '@/map/MapBasemap'
+
 import { useEffect, useRef, useState } from 'react'
-import { MapContainer, TileLayer, CircleMarker, Polyline, Popup, Tooltip, useMap } from 'react-leaflet'
+import { MapContainer, CircleMarker, Polyline, Popup, Tooltip, useMap } from 'react-leaflet'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { Hospital, TrafficSignal, Hotspot, TrafficState } from '@/lib/api'
@@ -101,10 +103,7 @@ export default function AmbulanceMap({
       scrollWheelZoom
       className="w-full h-full"
     >
-      <TileLayer
-        attribution='&copy; OpenStreetMap'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
+      <MapBasemap dark={false} />
 
       {route && route.length > 0 && <FitBounds route={route} selectedHospital={selectedHospital} startPos={startPos} />}
 

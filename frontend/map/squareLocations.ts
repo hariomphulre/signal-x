@@ -26,6 +26,8 @@ export interface SquareLocation {
   originalLat?: number;
   originalLng?: number;
   snapped?: boolean;
+  /** Synthetic geometry is shown when OSM data cannot be used. */
+  fallbackReason?: 'unavailable' | 'insufficient-data';
   /** True when layout was manually saved (skips OSM on future loads) */
   isSaved?: boolean;
   wayCount: number;
@@ -130,7 +132,10 @@ export async function resolveSquareLocation(pathSegments: string[]): Promise<Squ
     `/api/intersection/analyze?signalId=${encodeURIComponent(signalId)}&path=${encodeURIComponent(pathKey)}`,
   );
 
-  if (!res.ok) return null;
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error ?? `Intersection analysis failed (HTTP ${res.status})`);
+  }
   return res.json() as Promise<SquareLocation>;
 }
 

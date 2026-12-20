@@ -1,9 +1,10 @@
 'use client'
 
+import MapBasemap from '@/map/MapBasemap'
+
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   MapContainer,
-  TileLayer,
   Polyline,
   Circle,
   Marker,
@@ -30,10 +31,6 @@ import {
   VehiclePopup,
 } from '@/components/emergency/MapPopupCard'
 import type { Intersection, RoadSegment } from '@/types/emergency'
-
-/** Google Maps–style dark basemap (free OSM-derived tiles) */
-const GOOGLE_DARK_TILES =
-  'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
 
 interface LeafletEmergencyMapProps {
   onIntersectionClick?: (id: string) => void
@@ -91,12 +88,7 @@ export default function LeafletEmergencyMap({
       className="emergency-leaflet-map h-full w-full"
       style={{ background: '#0d1117' }}
     >
-      <TileLayer
-        attribution='&copy; OpenStreetMap &copy; CARTO'
-        url={GOOGLE_DARK_TILES}
-        subdomains="abcd"
-        maxZoom={20}
-      />
+      <MapBasemap />
 
       <MapInteractionHandler />
       <OptionalVehicleFollow vehicle={vehicles[0]} running={running} />

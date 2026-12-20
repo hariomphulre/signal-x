@@ -37,6 +37,7 @@ interface SquareLocationMapProps {
   error?: string | null;
   wayVehicleCounts?: Record<string, number>;
   onSquareSaved?: (square: SquareLocation) => void;
+  onRetryAnalysis?: () => void;
   onCoordinatesSaved?: (signalId: string, lat: number, lng: number) => void;
 }
 
@@ -154,11 +155,13 @@ function MapPlaceholder({
   notFound,
   loading,
   error,
+  onRetry,
 }: {
   isLocked?: boolean;
   notFound?: boolean;
   loading?: boolean;
   error?: string | null;
+  onRetry?: () => void;
 }) {
   return (
     <div className="flex-1 flex flex-col items-center justify-center h-100 min-h-[400px] bg-[#131314] px-8 text-center">
@@ -180,6 +183,7 @@ function MapPlaceholder({
                     ? 'Waiting for intersection data…'
                     : 'Complete the location path to view the square map'}
             </p>
+            {error && onRetry && <button type="button" className="mt-2 text-sm text-[#8AB4F8] underline" onClick={onRetry}>Retry</button>}
           </div>
         </>
       )}
@@ -218,6 +222,7 @@ export default function SquareLocationMap({
   error,
   wayVehicleCounts,
   onSquareSaved,
+  onRetryAnalysis,
   onCoordinatesSaved,
 }: SquareLocationMapProps) {
   const [isEditing, setIsEditing] = useState(false);
@@ -375,6 +380,7 @@ export default function SquareLocationMap({
           notFound={isLocked && !loading && !square && !error}
           loading={loading}
           error={error}
+          onRetry={onRetryAnalysis}
         />
       </div>
     );
@@ -455,6 +461,15 @@ export default function SquareLocationMap({
             {displaySquare.wayCount !== 1 ? 's' : ''}
             {isEditing ? ' · Editing' : ''}
           </p>
+
+          {displaySquare.fallbackReason && !isEditing && (
+            <p className="text-[12px] text-[#fbbc04]">
+              {displaySquare.fallbackReason === 'unavailable'
+                ? 'OpenStreetMap road data is unavailable. Showing an approximate layout.'
+                : 'No junction geometry found. Showing an approximate layout.'}{' '}
+              {onRetryAnalysis && <button type="button" className="underline" onClick={onRetryAnalysis}>Retry</button>}
+            </p>
+          )}
 
           {editHint && (
             <p className="text-[12px] text-[#fbbc04] font-mono">{editHint}</p>

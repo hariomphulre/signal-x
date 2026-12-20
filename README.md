@@ -332,3 +332,24 @@ An **AI**-powered real-time multitasking system using advanced **custom trained*
  python R4.py --model=custom_yolo11.pt --source=video9.mp4 --resolution=480x480
  ```
                    
+
+
+### Map tiles and road data
+
+The frontend uses Leaflet with OpenStreetMap data. By default it requests
+standard OpenStreetMap tiles from `https://tile.openstreetmap.org/{z}/{x}/{y}.png`.
+Dark views apply a visual filter to those tiles. Public tile availability is
+best effort and subject to the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+
+To use CARTO Dark Matter, set `NEXT_PUBLIC_CARTO_API_KEY` when building the
+frontend. CARTO requires a key for raster tiles. For the Docker build, pass
+`--build-arg NEXT_PUBLIC_CARTO_API_KEY=...`. The deploy workflow reads the
+GitHub Actions variable of the same name. Rebuild the frontend after changing
+this value because Next.js embeds public variables at build time. If CARTO
+returns tile errors, the map switches to OSM tiles.
+
+Intersection road geometry is fetched from Overpass. If it is unavailable or
+has insufficient geometry, the square view shows an approximate layout with a
+retry control. Approximate results are not cached. Browser access to tile
+servers and the frontend server's access to Overpass are both needed for the
+full map experience.

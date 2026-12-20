@@ -46,7 +46,7 @@ const HIGHWAY_PRIORITY: Record<string, number> = {
 };
 
 const OVERPASS_ENDPOINTS = [
-  'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
   'https://overpass-api.de/api/interpreter',
 ];
 
@@ -237,6 +237,10 @@ async function queryOverpass(query: string): Promise<OSMFetchResult> {
       }
 
       const json = await res.json();
+      if (!json || !Array.isArray(json.elements) || json.remark) {
+        lastError = new Error(json?.remark ?? 'Invalid Overpass response');
+        continue;
+      }
       return parseOSMResponse(json);
     } catch (err) {
       lastError = err instanceof Error ? err : new Error('Overpass request failed');
@@ -651,6 +655,7 @@ export interface AnalyzedIntersection {
   snapped: boolean;
   ways: DetectedArm[];
   wayCount: number;
+  fallbackReason?: 'unavailable' | 'insufficient-data';
 }
 
 export async function analyzeIntersection(
@@ -658,6 +663,7 @@ export async function analyzeIntersection(
   lng: number,
 ): Promise<AnalyzedIntersection> {
   const originalCenter: LatLng = [lat, lng];
+  let fallbackReason: AnalyzedIntersection['fallbackReason'] = 'insufficient-data';
 
   try {
     let { ways, trafficSignals } = await fetchOSMData(lat, lng, OVERPASS_RADIUS_M);
@@ -686,6 +692,7 @@ export async function analyzeIntersection(
       };
     }
   } catch (err) {
+    fallbackReason = 'unavailable';
     console.warn('[intersectionAnalysis] OSM fetch failed, using fallback arms:', err);
   }
 
@@ -695,6 +702,7 @@ export async function analyzeIntersection(
     snapped: false,
     ways: fallbackArms(lat, lng, 4),
     wayCount: 4,
+    fallbackReason,
   };
 }
 

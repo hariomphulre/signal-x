@@ -17,6 +17,7 @@ import { getSignalWithCoordinates } from '@/lib/mapSignalCoordinates';
 import {
   getSquareCache,
   setSquareCache,
+  invalidateSquareCache,
 } from '@/lib/squareCache';
 
 export const runtime = 'nodejs';
@@ -106,9 +107,12 @@ async function buildSquareLocation(
     intersectionBounds: buildBoundsFromArms(center, analyzed.ways),
     ways,
     cardinalLabels: mapCardinalsToWays(ways),
+    ...(('fallbackReason' in analyzed && analyzed.fallbackReason) ? { fallbackReason: analyzed.fallbackReason } : {}),
   };
 
-  setSquareCache(signalId, square);
+  // A temporary OSM failure must not poison the cache for future requests.
+  if (square.fallbackReason) invalidateSquareCache(signalId);
+  else setSquareCache(signalId, square);
   return square;
 }
 

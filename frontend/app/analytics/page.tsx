@@ -292,7 +292,7 @@ export default function Analytics() {
   };
 
   const { isMapOpen, setIsMapOpen, pathSegments, handleMapPinClick, isLocked } = useLocationFilter();
-  const { square, analyticsWays, loading: squareLoading, error: squareError, updateSquare, applySavedCoordinates, mapSignals } = useSquareLocation();
+  const { square, analyticsWays, loading: squareLoading, error: squareError, updateSquare, retryAnalysis, applySavedCoordinates, mapSignals } = useSquareLocation();
 
   const [violationsData, setViolationsData] = useState<Violation[]>([]);
   const [vehicleTypeData, setVehicleTypeData] = useState<VehicleType[]>([]);
@@ -867,6 +867,7 @@ export default function Analytics() {
                   loading={squareLoading}
                   error={squareError}
                   wayVehicleCounts={analyticsTrafficData.byWay}
+                  onRetryAnalysis={retryAnalysis}
                   onSquareSaved={updateSquare}
                   onCoordinatesSaved={applySavedCoordinates}
                 />

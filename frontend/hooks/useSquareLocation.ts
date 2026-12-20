@@ -24,6 +24,8 @@ export function useSquareLocation() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [coordsReady, setCoordsReady] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const retryAnalysis = useCallback(() => setAttempt((value) => value + 1), []);
   const [mapSignals, setMapSignals] = useState(MAP_SIGNALS);
 
   useEffect(() => {
@@ -98,7 +100,7 @@ export function useSquareLocation() {
     return () => {
       cancelled = true;
     };
-  }, [coordsReady, isLocked, pathSegments]);
+  }, [coordsReady, isLocked, pathSegments, attempt]);
 
   const wayLabels: WayLabels = getWayLabels(square);
   const analyticsWays: AnalyticsWay[] = getAnalyticsWays(square);
@@ -112,6 +114,7 @@ export function useSquareLocation() {
     loading,
     error,
     updateSquare,
+    retryAnalysis,
     applySavedCoordinates,
     mapSignals,
     showSquareMap: isLocked && (loading || square !== null),

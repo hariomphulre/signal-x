@@ -1,11 +1,13 @@
 'use client';
 
-import React, { useEffect, useState, useRef } from 'react';
-import { MapContainer, TileLayer, CircleMarker, Polyline, Marker, useMap, useMapEvents } from 'react-leaflet';
+import MapBasemap from '@/map/MapBasemap';
+
+import React, { useEffect, useState } from 'react';
+import { MapContainer, CircleMarker, Polyline, Marker, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { FiMinus, FiPlus } from 'react-icons/fi';
-import { saveSquareLocation, type SquareWay } from '@/map/squareLocations'; 
+import type { SquareWay } from '@/map/squareLocations';
 import { WAY_PALETTE } from '@/lib/intersectionAnalysis';
 import savedIntersectionsData from '@/data/saved-intersections.json'; 
 
@@ -148,29 +150,25 @@ const MapBoundsUpdater = ({ currentCity, signals }: { currentCity: string, signa
 
   useEffect(() => {
     if (!currentCity) return;
-
-    if (signals && signals.length > 0) {
-      const bounds = L.latLngBounds(signals.map(s => [s.lat, s.lng]));
-      map.flyToBounds(bounds, { padding: [100, 100], maxZoom: 14, duration: 1.5 });
-    } 
-    else {
-      const fetchCityBounds = async () => {
+    const controller = new AbortController();
+    if (signals.length > 0) {
+      map.flyToBounds(L.latLngBounds(signals.map(s => [s.lat, s.lng])), { padding: [100, 100], maxZoom: 14, duration: 1.5 });
+    } else {
+      void (async () => {
         try {
-          const res = await fetch(`https://nominatim.openstreetmap.org/search?city=${encodeURIComponent(currentCity)}&format=json`);
+          const res = await fetch(`https://nominatim.openstreetmap.org/search?city=${encodeURIComponent(currentCity)}&country=India&format=json`, { signal: controller.signal });
+          if (!res.ok) throw new Error(`Nominatim HTTP ${res.status}`);
           const data = await res.json();
-          if (data && data.length > 0) {
-            const bbox = data[0].boundingbox;
-            map.flyToBounds(
-              [ [parseFloat(bbox[0]), parseFloat(bbox[2])], [parseFloat(bbox[1]), parseFloat(bbox[3])] ], 
-              { padding: [50, 50], maxZoom: 14, duration: 1.5 }
-            );
-          }
-        } catch (err) { 
-          console.error('Failed to geocode city bounds:', err); 
+          if (controller.signal.aborted || !data?.[0]?.boundingbox) return;
+          const bbox = data[0].boundingbox.map(Number);
+          if (bbox.length !== 4 || !bbox.every(Number.isFinite)) return;
+          map.flyToBounds([[bbox[0], bbox[2]], [bbox[1], bbox[3]]], { padding: [50, 50], maxZoom: 14, duration: 1.5 });
+        } catch (err) {
+          if (!controller.signal.aborted) console.error('Failed to geocode city bounds:', err);
         }
-      };
-      fetchCityBounds();
+      })();
     }
+    return () => controller.abort();
   }, [currentCity, signals, map]);
 
   return null;
@@ -187,24 +185,26 @@ export default function CityLeafletMap({ signals, currentCity, onSquareClick }: 
   const [loadingSquares, setLoadingSquares] = useState(0);
   const [isBlocked, setIsBlocked] = useState(false);
   const [currentZoom, setCurrentZoom] = useState(13); 
-  
-  const processedSignals = useRef(new Set<string>());
+
   const defaultCenter: [number, number] = [20.5937, 78.9629]; 
 
   useEffect(() => {
     if (!signals || signals.length === 0) return;
-    let isMounted = true; 
+    let isMounted = true;
+    const controller = new AbortController();
+    setIsBlocked(false);
 
     const savedIntersections = savedIntersectionsData as Record<string, any>;
 
     const fetchOSMBatch = async (batchSignals: any[], attempt = 0): Promise<void> => {
-      const endpoints = ['https://lz4.overpass-api.de/api/interpreter', 'https://z.overpass-api.de/api/interpreter', 'https://overpass-api.de/api/interpreter'];
+      const endpoints = ['https://overpass.private.coffee/api/interpreter', 'https://overpass-api.de/api/interpreter'];
       const queries = batchSignals.map(sig => `way(around:${RADIUS_LIMIT_METERS}, ${sig.lat}, ${sig.lng})[highway~"^(primary|secondary|tertiary|trunk|residential|unclassified)$"];`).join('');
       const query = `[out:json];(${queries});out geom;`;
 
       try {
         const res = await fetch(endpoints[attempt], {
           method: 'POST',
+          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]),
           body: `data=${encodeURIComponent(query)}`,
           headers: { 'Content-Type': 'application/x-www-form-urlencoded' }
         });
@@ -237,20 +237,10 @@ export default function CityLeafletMap({ signals, currentCity, onSquareClick }: 
 
           if (isMounted && signalWays.length > 0) {
             setWaysData(prev => ({ ...prev, [signal.id]: signalWays }));
-            
-            try {
-              await saveSquareLocation({
-                signalId: signal.id,
-                lat: signal.lat,
-                lng: signal.lng,
-                ways: signalWays
-              });
-            } catch (e) {
-              console.error("Failed to save OSM data to local DB", e);
-            }
           }
         }
       } catch (err) {
+        if (controller.signal.aborted) throw err;
         if (attempt < endpoints.length - 1) return fetchOSMBatch(batchSignals, attempt + 1);
         throw err;
       }
@@ -276,10 +266,9 @@ export default function CityLeafletMap({ signals, currentCity, onSquareClick }: 
 
       if (isMounted) setWaysData((prev) => ({ ...prev, ...newWays }));
 
-      const uniqueMissing = missingSignals.filter(s => !processedSignals.current.has(s.id));
+      const uniqueMissing = missingSignals;
       if (uniqueMissing.length === 0) return;
 
-      uniqueMissing.forEach(s => processedSignals.current.add(s.id));
       if (isMounted) setLoadingSquares(uniqueMissing.length);
 
       let consecutiveFails = 0;
@@ -299,6 +288,7 @@ export default function CityLeafletMap({ signals, currentCity, onSquareClick }: 
           consecutiveFails = 0; 
           if (isMounted) setLoadingSquares(Math.max(0, uniqueMissing.length - (i + CHUNK_SIZE)));
         } catch (error) {
+          if (isMounted) setIsBlocked(true);
           consecutiveFails++;
         }
 
@@ -308,8 +298,8 @@ export default function CityLeafletMap({ signals, currentCity, onSquareClick }: 
       }
     };
 
-    processQueue();
-    return () => { isMounted = false; };
+    void processQueue().finally(() => { if (isMounted) setLoadingSquares(0); });
+    return () => { isMounted = false; controller.abort(); };
   }, [signals]);
 
   return (
@@ -330,7 +320,7 @@ export default function CityLeafletMap({ signals, currentCity, onSquareClick }: 
           </div>
         ) : isBlocked ? (
           <div className="flex items-center gap-3 text-[#ea4335] font-mono text-sm">
-            <span>⚠️ Something went wrong.</span>
+            <span>OpenStreetMap road data is unavailable.</span>
           </div>
         ) : (
           <div className="flex items-center gap-2 text-emerald-400 font-mono text-sm pr-1">
@@ -351,11 +341,7 @@ export default function CityLeafletMap({ signals, currentCity, onSquareClick }: 
         <MapBoundsUpdater currentCity={currentCity} signals={signals} />
         <SquareMapZoomControls />
 
-        <TileLayer
-          url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>'
-          maxZoom={20}
-        />
+        <MapBasemap />
 
         {signals.map((signal) => {
           const squareWays = waysData[signal.id] || [];

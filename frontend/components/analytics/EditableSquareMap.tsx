@@ -1,9 +1,10 @@
 'use client';
 
+import MapBasemap from '@/map/MapBasemap';
+
 import { useEffect, useRef } from 'react';
 import {
   MapContainer,
-  TileLayer,
   Polyline,
   Polygon,
   CircleMarker,
@@ -17,7 +18,6 @@ import type { SquareLocation } from '@/map/squareLocations';
 import { getHeaderWayVehicleCount } from '@/lib/analyticsTrafficData';
 import { trafficVehicleCountColor } from '@/utils/mapColors';
 
-const DARK_TILES = 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png';
 const SQUARE_ZOOM = 18;
 
 function MapFocus({
@@ -314,12 +314,7 @@ export default function EditableSquareMap({
         className="square-leaflet-map h-full w-full"
         style={{ background: '#0a0f14' }}
       >
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a> &copy; CARTO'
-          url={DARK_TILES}
-          subdomains="abcd"
-          maxZoom={20}
-        />
+        <MapBasemap />
 
         <MapFocus lat={square.lat} lng={square.lng} enabled={!isEditing} />
         <SquareMapZoomControls disabled={isEditing} />

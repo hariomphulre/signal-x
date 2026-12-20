@@ -1,7 +1,9 @@
 "use client";
 
+import MapBasemap from '@/map/MapBasemap';
+
 import React, { useEffect } from 'react';
-import { MapContainer, TileLayer, Marker, useMap } from 'react-leaflet';
+import { MapContainer, Marker, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -68,11 +70,7 @@ export default function RealMap({ signals, pathSegments, onPinClick }: any) {
       <MapContainer center={[19.5, 75.0]} zoom={6} style={{ height: '100%', width: '100%', backgroundColor: '#0a0a0a' }}>
         
         {/* OpenStreetMap with our custom dark filter applied */}
-        <TileLayer
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          className="colorful-dark-tiles"
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
-        />
+        <MapBasemap />
         
         {/* Mounts the Auto-Zoom Engine */}
         <MapController signals={signals} pathSegments={pathSegments} />
