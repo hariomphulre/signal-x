@@ -1,22 +1,30 @@
-name: GHCR
+name: Signal-X Production Deployment
 
 on:
   push:
     branches:
       - deploy
 
-# Set global environment variables
+# Never run two Signal-X production deployments at the same time.
+concurrency:
+  group: signal-x-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
-  # GitHub automatically converts the repo owner to lowercase, which Docker requires
-  GITHUB_USERNAME: ${{ github.repository_owner }}
+  IMAGE_PREFIX: ghcr.io/hariomphulre
 
 jobs:
   build-and-push:
+    name: Build and push Signal-X images
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: read
-      packages: write # Allows GitHub Actions to push images to your GHCR
+      packages: write
 
     steps:
       - name: Checkout repository
@@ -24,68 +32,120 @@ jobs:
         with:
           lfs: true
 
-      - name: Log in to the GitHub Container Registry
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
         uses: docker/login-action@v3
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      # --- 1. Build Nginx ---
       - name: Build and push Nginx
         uses: docker/build-push-action@v5
         with:
           context: ./nginx
+          platforms: linux/amd64
           push: true
-          tags: ${{ env.REGISTRY }}/${{ env.GITHUB_USERNAME }}/signal-x-nginx:latest
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/signal-x-nginx:latest
+            ${{ env.IMAGE_PREFIX }}/signal-x-nginx:${{ github.sha }}
+          labels: |
+            com.signal-x.managed=true
+            com.signal-x.service=nginx
+          cache-from: type=gha,scope=signal-x-nginx
+          cache-to: type=gha,mode=max,scope=signal-x-nginx
 
-      # --- 2. Build Python ML Service ---
       - name: Build and push ML Service
         uses: docker/build-push-action@v5
         with:
           context: ./ml_service
+          platforms: linux/amd64
           push: true
-          tags: ${{ env.REGISTRY }}/${{ env.GITHUB_USERNAME }}/signal-x-ml-service:latest
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/signal-x-ml-service:latest
+            ${{ env.IMAGE_PREFIX }}/signal-x-ml-service:${{ github.sha }}
+          labels: |
+            com.signal-x.managed=true
+            com.signal-x.service=ml-service
+          cache-from: type=gha,scope=signal-x-ml-service
+          cache-to: type=gha,mode=max,scope=signal-x-ml-service
 
-      # --- 3. Build Worker Service ---
       - name: Build and push Worker Service
         uses: docker/build-push-action@v5
         with:
           context: ./worker-service
+          platforms: linux/amd64
           push: true
-          tags: ${{ env.REGISTRY }}/${{ env.GITHUB_USERNAME }}/signal-x-worker-service:latest
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/signal-x-worker-service:latest
+            ${{ env.IMAGE_PREFIX }}/signal-x-worker-service:${{ github.sha }}
+          labels: |
+            com.signal-x.managed=true
+            com.signal-x.service=worker-service
+          cache-from: type=gha,scope=signal-x-worker-service
+          cache-to: type=gha,mode=max,scope=signal-x-worker-service
 
-      # --- 4. Build WebSocket Service ---
       - name: Build and push WebSocket Service
         uses: docker/build-push-action@v5
         with:
           context: ./websocket-service
+          platforms: linux/amd64
           push: true
-          tags: ${{ env.REGISTRY }}/${{ env.GITHUB_USERNAME }}/signal-x-websocket-service:latest
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/signal-x-websocket-service:latest
+            ${{ env.IMAGE_PREFIX }}/signal-x-websocket-service:${{ github.sha }}
+          labels: |
+            com.signal-x.managed=true
+            com.signal-x.service=websocket-service
+          cache-from: type=gha,scope=signal-x-websocket-service
+          cache-to: type=gha,mode=max,scope=signal-x-websocket-service
 
-      # --- 5. Build Main Node.js Backend ---
-      - name: Build and push Backend
+      - name: Build and push Main Backend
         uses: docker/build-push-action@v5
         with:
           context: ./backend
+          platforms: linux/amd64
           push: true
-          tags: ${{ env.REGISTRY }}/${{ env.GITHUB_USERNAME }}/signal-x-backend:latest
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/signal-x-backend:latest
+            ${{ env.IMAGE_PREFIX }}/signal-x-backend:${{ github.sha }}
+          labels: |
+            com.signal-x.managed=true
+            com.signal-x.service=backend
+          cache-from: type=gha,scope=signal-x-backend
+          cache-to: type=gha,mode=max,scope=signal-x-backend
 
-      # --- 6. Build Emergency Node.js Backend ---
       - name: Build and push Emergency Backend
         uses: docker/build-push-action@v5
         with:
           context: ./emergency-backend
+          platforms: linux/amd64
           push: true
-          tags: ${{ env.REGISTRY }}/${{ env.GITHUB_USERNAME }}/signal-x-emergency-backend:latest
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/signal-x-emergency-backend:latest
+            ${{ env.IMAGE_PREFIX }}/signal-x-emergency-backend:${{ github.sha }}
+          labels: |
+            com.signal-x.managed=true
+            com.signal-x.service=emergency-backend
+          cache-from: type=gha,scope=signal-x-emergency-backend
+          cache-to: type=gha,mode=max,scope=signal-x-emergency-backend
 
-      # --- 7. Build Next.js Frontend (WITH BUILD ARGS) ---
       - name: Build and push Frontend
         uses: docker/build-push-action@v5
         with:
           context: ./frontend
+          platforms: linux/amd64
           push: true
-          tags: ${{ env.REGISTRY }}/${{ env.GITHUB_USERNAME }}/signal-x-frontend:latest
+          tags: |
+            ${{ env.IMAGE_PREFIX }}/signal-x-frontend:latest
+            ${{ env.IMAGE_PREFIX }}/signal-x-frontend:${{ github.sha }}
+          labels: |
+            com.signal-x.managed=true
+            com.signal-x.service=frontend
+          cache-from: type=gha,scope=signal-x-frontend
+          cache-to: type=gha,mode=max,scope=signal-x-frontend
           build-args: |
             NEXT_PUBLIC_BACKEND_URL=https://signal-x.hariomphulre.tech
             NEXT_PUBLIC_ML_SERVICE_URL=https://signal-x.hariomphulre.tech
@@ -97,65 +157,190 @@ jobs:
             NEXT_PUBLIC_TURNSTILE_SITE_KEY=${{ secrets.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
 
   deploy-to-vps:
+    name: Deploy to production VPS
     needs: build-and-push
     runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
 
     steps:
-      - name: Checkout repository
+      - name: Checkout deployment configuration
         uses: actions/checkout@v4
         with:
           lfs: true
 
-      # Securely copy the Compose file AND necessary config folders to the VPS
-      - name: Copy config files to VPS via SCP
+      - name: Copy Compose and required configuration to VPS
         uses: appleboy/scp-action@v0.1.4
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: 2222
-          # source: "docker-compose.yml,postgres/,mediamtx/,frontend/data/"
           source: "docker-compose.yml,postgres/,mediamtx/"
           target: "CodingWorkspace/Projects/signal-x/"
 
-      - name: Pull Images and Restart Containers on VPS
+      - name: Pull, deploy, verify, and clean old images
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          IMAGE_TAG: ${{ github.sha }}
+          GHCR_USERNAME: ${{ github.repository_owner }}
+          GHCR_TOKEN: ${{ secrets.GHCR_PAT }}
+          IMAGE_PREFIX: ${{ env.IMAGE_PREFIX }}
         with:
           host: ${{ secrets.VPS_HOST }}
           username: ${{ secrets.VPS_USERNAME }}
           key: ${{ secrets.VPS_SSH_KEY }}
           port: 2222
+          envs: IMAGE_TAG,GHCR_USERNAME,GHCR_TOKEN,IMAGE_PREFIX
+          command_timeout: 30m
           script: |
-            set -e
-            cd CodingWorkspace/Projects/signal-x
-            
-            echo "${{ secrets.GHCR_PAT }}" | docker login ghcr.io -u ${{ github.repository_owner }} --password-stdin
-            
-            docker compose pull
-            
-            # docker compose up -d --remove-orphans
-            
-            # docker system prune -a -f
-            
-            # echo "Waiting 10 seconds for containers to initialize..."
-            # sleep 10
-            
-            # if [ $(docker ps -q | wc -l) -gt 0 ]; then
-            #   echo "✅ Deployment Successful! Current live containers:"
-            #   docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
-            # else
-            #   echo "❌ Health Check Failed! No containers are running."
-            #   exit 1
-            # fi
+            set -Eeuo pipefail
 
-            if docker compose up -d --remove-orphans --wait --wait-timeout 260; then
-    
-                docker image prune -f 
-                
-                echo "✅ Deployment Successful! Current live containers:"
-                docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
-                
-            else
-                echo "❌ Deployment Failed or Timed Out! Check container logs."
-                exit 1
+            APP_DIR="${HOME}/CodingWorkspace/Projects/signal-x"
+            cd "$APP_DIR"
+
+            # Extra protection against another deployment started outside this workflow.
+            exec 9>/tmp/signal-x-production-deploy.lock
+            if ! flock -n 9; then
+              echo "ERROR: Another Signal-X deployment is already running."
+              exit 1
             fi
+
+            : "${IMAGE_TAG:?IMAGE_TAG was not provided}"
+            : "${GHCR_USERNAME:?GHCR_USERNAME was not provided}"
+            : "${GHCR_TOKEN:?GHCR_TOKEN was not provided}"
+            : "${IMAGE_PREFIX:?IMAGE_PREFIX was not provided}"
+
+            export IMAGE_TAG
+
+            echo "Docker version:"
+            docker version
+            echo "Docker Compose version:"
+            docker compose version
+
+            # Validate the Compose file before pulling or changing containers.
+            docker compose config --quiet
+
+            echo "Disk usage before deployment:"
+            DOCKER_ROOT="$(docker info --format '{{.DockerRootDir}}')"
+            df -h "$DOCKER_ROOT" || true
+            if [ -d /var/lib/containerd ]; then
+              df -h /var/lib/containerd || true
+            fi
+
+            echo "Logging in to GHCR..."
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io \
+              --username "$GHCR_USERNAME" \
+              --password-stdin
+
+            # Snapshot only the seven Signal-X application repositories before pulling.
+            # These are the only image repositories this workflow is allowed to clean.
+            IMAGE_REPOS=(
+              "$IMAGE_PREFIX/signal-x-nginx"
+              "$IMAGE_PREFIX/signal-x-ml-service"
+              "$IMAGE_PREFIX/signal-x-worker-service"
+              "$IMAGE_PREFIX/signal-x-websocket-service"
+              "$IMAGE_PREFIX/signal-x-backend"
+              "$IMAGE_PREFIX/signal-x-emergency-backend"
+              "$IMAGE_PREFIX/signal-x-frontend"
+            )
+            OLD_SIGNAL_X_IMAGE_IDS="$(
+              for repo in "${IMAGE_REPOS[@]}"; do
+                docker image ls --no-trunc --format '{{.ID}}' "$repo" 2>/dev/null || true
+              done | sort -u
+            )"
+
+            # Pull one image at a time. Retry transient registry/network failures.
+            PULL_SUCCEEDED=0
+            for attempt in 1 2 3; do
+              echo "Image pull attempt ${attempt}/3..."
+              if docker compose --parallel 1 pull; then
+                PULL_SUCCEEDED=1
+                break
+              fi
+
+              if [ "$attempt" -lt 3 ]; then
+                delay=$((attempt * 15))
+                echo "Pull failed; retrying in ${delay} seconds..."
+                sleep "$delay"
+              fi
+            done
+
+            if [ "$PULL_SUCCEEDED" -ne 1 ]; then
+              echo "ERROR: Image pull failed. Existing containers have not been recreated."
+              journalctl -u docker -u containerd --since "-20 minutes" \
+                --no-pager -n 120 || true
+              docker compose ps || true
+              exit 1
+            fi
+
+            # Images have already been pulled. Do not let Compose start another pull.
+            if ! docker compose up -d --remove-orphans \
+              --pull never \
+              --wait \
+              --wait-timeout 260; then
+              echo "ERROR: Deployment failed or the services did not become healthy."
+              docker compose ps || true
+              docker compose logs --tail=100 || true
+              exit 1
+            fi
+
+            echo "Deployment successful. Running containers:"
+            docker compose ps
+            docker ps --format 'table {{.Names}}\t{{.Status}}\t{{.Ports}}'
+
+            # Clean older versions from the seven Signal-X repositories only.
+            # Keep any image still used by a container (including another project),
+            # and do not remove an image that also has a tag outside Signal-X.
+            echo "Cleaning old Signal-X images..."
+            IMAGE_REFS="$(docker image ls --no-trunc --format '{{.ID}} {{.Repository}}:{{.Tag}}')"
+            REMOVED_IMAGES=0
+            SKIPPED_IMAGES=0
+
+            for image_id in $OLD_SIGNAL_X_IMAGE_IDS; do
+              [ -n "$image_id" ] || continue
+
+              if ! docker image inspect "$image_id" >/dev/null 2>&1; then
+                continue
+              fi
+
+              # Docker refuses deletion if any running or stopped container uses it;
+              # check first so the deployment log explains why it was retained.
+              if [ -n "$(docker ps -aq --filter "ancestor=$image_id")" ]; then
+                echo "Keeping $image_id: still referenced by a container."
+                SKIPPED_IMAGES=$((SKIPPED_IMAGES + 1))
+                continue
+              fi
+
+              OTHER_TAGS="$(printf '%s\n' "$IMAGE_REFS" | awk \
+                -v id="$image_id" \
+                -v prefix="$IMAGE_PREFIX/signal-x-" \
+                '$1 == id && $2 != "<none>:<none>" && index($2, prefix) != 1 { print $2 }')"
+
+              if [ -n "$OTHER_TAGS" ]; then
+                echo "Keeping $image_id: also tagged outside Signal-X: $OTHER_TAGS"
+                SKIPPED_IMAGES=$((SKIPPED_IMAGES + 1))
+                continue
+              fi
+
+              if docker image rm "$image_id"; then
+                REMOVED_IMAGES=$((REMOVED_IMAGES + 1))
+              else
+                echo "WARNING: Could not remove $image_id; Docker may still reference it."
+                SKIPPED_IMAGES=$((SKIPPED_IMAGES + 1))
+              fi
+            done
+
+            # Remove any remaining dangling images carrying our Signal-X label.
+            # This is label-scoped; it does not prune other projects' images.
+            docker image prune -f --filter "label=com.signal-x.managed=true"
+
+            echo "Signal-X image cleanup complete: removed=$REMOVED_IMAGES skipped=$SKIPPED_IMAGES"
+
+            # Compose replaces changed containers and removes project orphans above.
+            # No global container, network, volume, or system prune is performed.
+
+            echo "Disk usage after deployment and cleanup:"
+            docker system df
+            df -h "$DOCKER_ROOT" || true
