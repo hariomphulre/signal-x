@@ -1,355 +1,252 @@
-Not updated plz, ignore it.
+# Signal-X
 
-# 🚦 Smart Traffic Control & Surveillance System </h2>
+Advanced Traffic Control, Surveillance and Emergency Response System
 
-An **AI**-powered real-time multitasking system using advanced **custom trained** machine learning model (**YOLOv11**) and **OpenCV**. **Raspberry Pi** and camera modules for edge computing, It detects and classifies vehicles such as (**bike, car, bus, truck**), monitors **helmet usage, measures speed**, automatic number plate recognition (**ANPR via OCR & Google Cloud Vision API**), detects **emergency vehicles like ambulance and fire brigade**. The system dynamically adjusts traffic signals based on real-time traffic density and **prioritize emergency vehicles** by green signal and speakers announcement. All capture data including vehicle images, license plate, speed, location, helmet status and red signal break. are securely uploaded on **cloud** and **web platform** on real-time using **web socket** and **Rest API**, The web platfrom is specially designed for **government** use. It provides real-time analytics, detailed vehicle logs, automatic **challan generation** system with proof like detected vehicle image, speed, helmet status, license plate.
+Website: [signal-x.hariomphulre.tech](https://signal-x.hariomphulre.tech)
 
-
-
-
-<!-- 🔗 Quick Links (Top-left) -->
-<h4 align="left">🔗 Quick Links</h4>
-<div align="center">
-
-  [![Web Platform](https://img.shields.io/badge/Web%20Platform-%230F02FA?style=for-the-badge&logo=google-chrome&logoColor=white)](https://smart-traffic-management-coral.vercel.app/)
-  [![Demo Video](https://img.shields.io/badge/Demo%20Video-%230F02FA?style=for-the-badge&logo=google-drive&logoColor=white)](https://drive.google.com/drive/folders/1DZk65OEfl7p-JjCCmI10vz38FJECrCuI)
-  [![🤖 Prototype](https://img.shields.io/badge/🤖_Prototype-%230F02FA?style=for-the-badge)](https://drive.google.com/drive/folders/1DZk65OEfl7p-JjCCmI10vz38FJECrCuI?usp=sharing)
-
-</div>  
-
+> Signal-X is built for government use only. Access is restricted to authorised officials, operators and emergency drivers. Guests get a read-only view.
 
 ---
 
-## 🧠 Problem Statement
+## Table of Contents
 
-  ➔ **Real world traffic problem:** Due to exponential growth of vehicles, traffic increasing day by day and Conventional traffic signal systems rely on fixed timers, leading to traffic congestion, fuel waste, and increased emissions.
-  
-  ➔ **Raising Traffic Violations:** Helmet-less riding, red signal jumping, and triple riding are violate traffic rules & increases accidents. Manual enforcement is ineffective and require ground team.
-  
-  ➔ **Emergency Response Delays:** Congestion and poor traffic flow slow down emergency vehicles.
-
-
----
-
-## ✅ Approach & Solution
-
-  ➢ Deploy Raspberry Pi with camera modules at traffic signals to capture real-time video using edge computing.
-  
-  ➢ Use custom-trained YOLOv11 model for vehicle detection and classification (bike, car, bus, truck), directly on edge devices.</br>
-  - Helmet, Speed, Emergency vehicle, Red light violation detection.</br>
-  - Automatic Number Plate Recognition (ANPR) with EasyOCR and Google Cloud Vision API.
-  
-  ➢ Develop an algorithm to control traffic signals dynamically by prioritizing high density traffic with dynamic countdown & Emergency vehicles by granting immediate green signals.
-  
-  ➢ Securely upload all surveillance data including vehicle images, license plates, speed, helmet status, and violations to cloud storage and a web platform in real-time via RESTful APIs.
-  
-  ➢ Build a web platform with features like: Real time Analytics, Detections logs with images, Automatic challan system, real time traffic on Live map, Authentication, etc.
+0. [Overview](#0-overview)
+1. [Why](#1-why)
+2. [What](#2-what)
+3. [How](#3-how)
+4. [System Architecture](#4-system-architecture)
+5. [Results](#5-results)
 
 ---
 
-## ⚡ Features
+## 0. Overview
 
--  **Dynamic traffic signal & countdown control** based on real-time traffic density  
--  **Automatic emergency vehicle prioritization**  
--  **Vehicle detection with classification (bike, car, bus, truck, etc.)**  
--  **Helmet , speed, red light violation detection**
--  **Automatic number plate recognition (ANPR)**  
--  **Real-time data sync via RESTful APIs to cloud and web dashboard**
--  **Real-time analytics dashboard with graphs** 
--  **Searchable detection logs by license number, location, date, time, etc.**  
--  **Automatic challan generation with violation proof**  
--  **Advanced 3-level authentication for government users**  
+Signal-X connects a camera at a traffic signal to a government dashboard. An ML model watches the road, a density-based algorithm runs the signal, and emergency vehicles get a green path before they arrive.
+
+| Area | Summary |
+|------|---------|
+| Traffic control | Green time and countdown set from live vehicle density per lane |
+| Surveillance | Vehicle type, number plate, helmet, speed, triple riding, red-light jump, accident, fire, ambulance and fire brigade detection |
+| Emergency response | Nearest-hospital routing, automatic green corridor, SMS alert to hospital |
+| Enforcement | Automatic challan with photo proof and full challan history |
+| Analytics | Dashboards for signal, city, state and national level |
+| Security | Fingerprint login, role-based access, session control, audit logs |
+| Deployment | Docker on a single VPS, images built and deployed by GitHub Actions |
 
 ---
 
- ## 🧰 Tech Stack
+## 1. Why
 
- | Layer         | Tools/Technologies Used |
- |---------------|-------------------------|
- | **Frontend**  | React, Next.js, Google Maps API |
- | **Backend**   | Node.js, Express.js, RESTful APIs, socket.io |
- | **AI/ML**     | Custom YOLOv11, OpenCV, EasyOCR, Google Cloud Vision API |
- | **Hardware**  | Raspberry Pi, Camera Modules, I2C LCD |
- | **Dev Tools** | Google Cloud Platform (GCP), Google Colab, MongoDB, OAuth 2.O |
+- **Fixed-timer signals waste time.** Signals run on a set timer whatever the traffic. Empty lanes get green while packed lanes wait. This causes long jams, wasted fuel and higher emissions.
+- **Violations go unchecked.** No helmet, triple riding, red-light jumping and over-speeding are common. Police cannot cover every signal.
+- **Emergency vehicles get stuck.** Ambulances and fire engines lose minutes in jams and at red lights.
+- **Data is scattered.** Violation and accident records sit in separate places, so tracing a vehicle or building a report is slow and manual.
 
- ---
- ## System Architecture
- ![Architecture](screenshots/architecture.png) 
- ## 🖼️ Screenshots
+---
 
- | Dashboard |
- |----------|
- | ![Dashboard](screenshots/web_dashboard.png) ![Graphs](screenshots/dashboard_graph.png) | ![Map](screenshots/map.png) |
+## 2. What
 
- | Detection Logs | Vehicle info |
- |--------------------|--------------|
- | ![Logs](screenshots/vehicle_data_logs.jpg) | ![vehicle_info](screenshots/vehicle_info.jpg)
+### Main features
 
- | Detection demo 1 | Detection Demo 2 |
- |---------------------|----------------------------|
- | ![Detection](screenshots/detection_demo1.png) | ![Detection](screenshots/detection_demo2.png) |
+1. **Multi-level dashboard** for each signal, city, state and all of India.
+2. **Real-time surveillance**: vehicle type, number plate (OCR), helmet, speed, triple riding, red-light jump, accident, fire, ambulance and fire brigade detection.
+3. **Accident response**: automatic report with proof (frames and vehicle info) and an SMS alert to the nearest hospital.
+4. **Density-based signal algorithm**: busiest lane goes first, dynamic countdown, emergency pre-emption.
+5. **Surveillance logs** with vehicle details and images.
+6. **Challan records**: automatic challan generation with full history per vehicle.
+7. **Ambulance driver role**: pick the nearest hospital on a live map, get the best route, and signals ahead turn green before arrival.
+8. **Manual signal control** from the website for special events such as VIP or PM convoys.
+9. **IAM**: roles and user management with scope from national down to a single signal.
+10. **Session tracking** for every user, with admin revoke.
+11. **Thief vehicle tracking**: search a plate to see the latest signal crossed, direction and time.
+12. **Fingerprint authentication** using WebAuthn passkeys, plus QR login from a phone.
+13. **User activity and audit logs.**
 
- ---
- ## 🌍 Applications
+### Website pages
 
- ### 1.  Automated Traffic Signal Control
- - Dynamically adjusts signal timings based on real-time traffic density.
- - Prioritizes lanes with high congestion and emergency vehicles (ambulances/fire brigades).
- - Sets countdown timers adaptively for each lane to optimize traffic flow.
+| Page | Purpose |
+|------|---------|
+| Analytics | National, state, city and signal dashboards |
+| Simulation | Live four-lane video with detections and signal state |
+| Logs and Images | Detected vehicles with photos, plate, speed and helmet status |
+| Accident Reports | Accident list with severity, vehicles and media |
+| Challan Records | Challans by vehicle, status, location and date |
+| Emergency Route | Traffic controller view with manual override |
+| Ambulance Driver and Fire Brigade | Hospital or station selection, live route and green corridor |
+| IAM | Users, roles and location scope |
+| Sessions and Audit Logs | Active sessions, revoke, action history |
+| Login, QR Login, Security Settings | Passkey and QR sign-in, device binding |
 
- ### 2.  Real-Time Traffic Surveillance
- - Continuous 24/7 monitoring using Raspberry Pi and cameras.
- - On-device edge processing for faster detection and reduced latency.
- - Enables authorities to remotely observe and manage traffic behavior.
+---
 
- ### 3.  Intelligent Traffic Law Enforcement
- - Detects helmet-less riding, red-light jumping, and overspeeding.
- - Uses YOLOv11, OpenCV, and EasyOCR for real-time violation tracking.
- - Automatic challan generation with timestamped visual proof.
+## 3. How
 
- ### 4.  Emergency Vehicle Management
- - Identifies ambulances and fire brigades in real time.
- - Automatically switches signals to green in their path for rapid clearance.
- - Helps improve emergency response time and save lives.
+### 3.1 System design
 
- ### 5.  Cloud-Based Centralized Data Management
- - Real-time upload of detected violations (images, license plates, speed, etc.) to Google Cloud.
- - Provides a secure, scalable, and redundant data backup system.
- - Enables centralized access for RTO and law enforcement departments.
+Signal-X is split into small services so that heavy work (video and ML) never blocks the web app, and live data reaches browsers in under a second.
 
- ### 6.  Government Web Portal for Analytics
- - Real-time dashboard with violation logs and data filters (by state, city, region).
- - License plate search with complete vehicle history and offenses.
- - Enables efficient, data-driven decision making for enforcement agencies.
+| Service | Runtime | Responsibility |
+|---------|---------|----------------|
+| `nginx` | Nginx | Single public gateway. Routes `/api`, `/ws`, `/ml`, `/streams`, `/emergency` and `/socket.io` to the right container. Passes HLS and WebSocket traffic through. |
+| `frontend` | Next.js, React | Government web app: dashboards, maps, live video, forms |
+| `backend` | Next.js API (Node.js) | REST API for logs, challans, accidents, analytics, IAM, sessions, audit and SMS |
+| `ml-service` | FastAPI, Ultralytics YOLO, OpenCV | Runs one detector process per lane, writes lane counts, runs the signal algorithm |
+| `worker-service` | Node.js | Reads signal state every 500 ms and publishes it to Redis |
+| `websocket-service` | Node.js, `ws` | Fans live analytics out to browsers on `/ws/analytics` |
+| `emergency-backend` | Express, Socket.IO | A* routing, green corridor, manual override, live simulation state |
+| `mediamtx` | MediaMTX | RTSP and HLS gateway for camera ingest |
+| `postgres` | PostgreSQL 16 | Users, passkeys, sessions, vehicle logs, challans, accidents, audit logs |
+| `redis` | Redis 7 | Cache, auth challenges, session mirror, pub/sub for live stats |
 
- ### 7.  Real-Time Traffic Analytics & Heat Mapping
- - Live map with traffic signal status, countdown timers, and congestion zones.
- - Heatmaps showing density trends across regions and time intervals.
- - Assists in congestion prediction and traffic planning.
+**Live data path**
 
- ### 8.  Automatic Challan System
- - Generates challans automatically for violations with proof (image, location, time).
- - Reduces manual enforcement efforts and improves accuracy.
- - Sends notifications to registered vehicle owners.
+```
+Camera -> ML service (YOLO) -> traffic.json -> Worker -> Redis pub/sub -> WebSocket service -> Browser
+                                    |
+                                    +-> Signal algorithm -> LED / LCD (GPIO on Raspberry Pi)
+```
 
- ### 9.  Secure Role-Based Access Control
- - Public users can access live maps and traffic updates.
- - Government officials have full control with multi-step secure authentication.
+- The ML service writes vehicle counts per lane (`T1` to `T4`) to `traffic.json` every 0.5 s, using a file lock so writers never corrupt each other.
+- The worker publishes changes to the Redis channel `simulation:stats`. The WebSocket service subscribes and broadcasts to every connected browser.
+- New browsers get the latest snapshot on connect, so the dashboard is never blank.
 
- ### 10.  Urban Planning & Smart City Integration
- - Uses historical traffic data to identify problem zones.
- - Helps design better road layouts, signal placements, and traffic rules.
- - Seamlessly integrates with smart city infrastructure.
+**Data design**
 
- ### 11.  Legal Evidence for Dispute Resolution
- - Surveillance data (images, timestamps) can be used in legal claims or traffic disputes.
- - Increases transparency and accountability in traffic enforcement.
+- PostgreSQL tables: `vehicle_logs`, `vehicle_rc_details`, `vehicle_challan_details`, `accidents`, `accident_vehicles`, `accident_media`, `vehicle_images`, `users`, `passkeys`, `user_sessions`, `iam_roles`, `audit_logs`.
+- Indexes on detection time, location, plate number, challan status, violation type and due date keep log and challan searches fast.
+- Schema changes are versioned SQL files in `postgres/migrations`, applied by a `db-migrate` container before the backend starts.
 
- ### 12.  Research & Academic Use
- - Datasets generated from real-world scenarios can be used to train AI models.
- - Enables academic research in smart transportation, urban planning, and computer vision.
+### 3.2 Real-time surveillance (ML pipeline)
 
- ---
+This is the equivalent of "proctoring" for roads: every vehicle is watched, tracked and checked against rules, with proof saved.
 
- ## 📁 Directory Structure
+1. **Capture.** A Raspberry Pi camera at the signal publishes RTSP video. MediaMTX exposes four partitions (`partition1` to `partition4`), one per lane.
+2. **Detect and track.** A custom-trained YOLO model finds bike, car, bus, truck, helmet and licence plate. Tracking gives each vehicle an ID. Inference runs on every third frame; the video keeps streaming at 15 fps with the latest boxes drawn on top.
+3. **Specialised models.** Separate models handle accidents and ambulance or fire brigade detection (`new_accident_*.pt`, `new_ambulance_*.pt`).
+4. **Speed.** Time taken by a tracked vehicle to cross a marked 10 m stretch gives speed in km/h.
+5. **Helmet and plate matching.** Helmet and plate boxes are matched to the nearest tracked vehicle. Plate crops are read with Google Cloud Vision OCR.
+6. **Accident handling.** An accident is tracked across frames. Frames, vehicle IDs, confidence and duration are saved as an accident summary, and an SMS goes to the hospital through Twilio.
+7. **Live video.** FFmpeg encodes frames to H.264 and writes HLS segments of 0.5 s. The browser plays them with `hls.js` through Nginx.
+8. **Storage.** Each detection is saved as a vehicle log with image proof. Violations feed the challan system.
 
- ```text
- Smart-Traffic-Control-and-Surveillance-System-v3.0/
- ├── client/
- │   ├── public/
- │   │   ├── index.html
- │   │   └── manifest.json
- │   └── src/
- │       ├── App.js
- │       ├── components/
- │       │   ├── DashboardStats.js
- │       │   ├── DataLogs.js
- │       │   ├── Footer.js
- │       │   ├── Header.js
- │       │   ├── HelmetComplianceChart.js
- │       │   ├── ImageGallery.js
- │       │   ├── LicensePlateRegionChart.js
- │       │   ├── SpeedDistributionChart.js
- │       │   ├── SystemStatusBar.js
- │       │   ├── TrafficVolumeChart.js
- │       │   ├── UploadForm.js
- │       │   ├── VehicleDataDisplay.js
- │       │   └── VehicleTypeDistribution.js
- │       ├── index.css
- │       ├── index.js
- │       ├── reportWebVitals.js
- │       └── styles/
- │           ├── DarkMode.css
- │           ├── Dashboard.css
- │           ├── DashboardStats.css
- │           ├── Footer.css
- │           ├── Header.css
- │           ├── Navbar.css
- │           ├── SystemStatusBar.css
- │           ├── TrafficVolumeChart.css
- │           ├── VehicleDataDisplay.css
- │           └── VehicleTypeDistribution.css
- ├── server/
- │   ├── server.js
- │   └── local_data/
- │       ├── all_license_plate_img/
- │       ├── all_vehicle_detected_img/
- │       ├── helmet_data.json
- │       ├── new_license_data.json
- │       ├── new_sort_license_plate_img/
- │       ├── speed_data.json
- │       └── vehicle_types.json
- ├── lcd/
- │   └── c1_watch_count2.py
- ├── traffic_signal_simulation/
- │   ├── simulation.py
- │   ├── simulation2.py
- │   ├── simulation3.py
- │   ├── traffic.json
- │   ├── traffic2.json
- │   ├── watch_signals.py
- │   ├── watch_signals2.py
- │   └── watch_signals3.py
- ├── custom_yolo11.pt
- ├── R1.py
- ├── R2.py
- ├── R3.py
- ├── R4.py
- ├── yolo_detect.py
- ├── detection_simulation.py
- ├── watchdog_simulation.py
- ├── watchdog_simulation2.py
- └── README.md
- ```
+### 3.3 Density-based traffic signal
 
- ## 🚀 Run Instructions
+Implemented in `ml_service/traffic_signal_simulation/simulation.py`.
 
- ### ⚙️ Prerequisites
- - Node.js & npm
- - Python 3.x
- - Raspberry Pi, I2C LCD (for hardware-side setup)
- - I2C LCD library (https://github.com/the-raspberry-pi-guy/lcd)
- - Google Cloud credentials & API access (Vision API, GCP bucket)
- - Google Cloud Service Account KEY
- - Ultralytics
+- Lanes are sorted by vehicle count, busiest first.
+- Green time = 2 seconds per vehicle, capped at 30 seconds.
+- Yellow lasts 3 seconds.
+- Each lane gets a live countdown (`C1` to `C4`) shown on the website and on the LED and LCD hardware.
+- If an ambulance flag (`A1` to `A4`) is set, that lane turns green and all others go red until the flag clears. Normal cycling then resumes.
 
- ### 1. Backend Setup
+### 3.4 Emergency response
 
- ```bash
- cd server
- npm install
- npm start
- ```
- ### 2. Frontend Setup
+Implemented in `emergency-backend`.
 
- ```bash
- cd client
- npm install
- npm start
- ```
- ### 3. Raspberry Pi & I2C LCD Setup
+- **Routing.** Modified A* with a weighted cost:
 
- - Connect Raspberry Pi via SSH using IP address to RealVNC or VS code
- - Make sure you Enable I2C, SSH, VNC in ```sudo raspi-config```.
- - LED & I2C connections with Raspberry Pi using breadboard & jumpers wires, refer GPIO pins ```traffic_lights = [17, 27, 5, 6, 13, 19, 26, 18, 23, 24, 25, 9]  # R1,R2...Y4``` (/traffic_signal_simulation
- /watch_signals3.py Line 27)
- ```bash
- sudo apt update
- git clone https://github.com/hariomphulre/Smart-Traffic-Control-and-Surveillance-System-v2.git
- cd Smart-Traffic-Control-and-Surveillance-System-v2
- ```
- - install I2C library in current directory
- - move "watch_count_lcd.py" into "lcd" folder
- ```
- cd traffic_signal_simulation
- python3 -m venv traffic2
- source traffic2/bin/activate
- pip install watchdog
- pip install opencv-python
- pip install google.cloud.vision
- pip install ultralytics
- pip install lgpio
- ```
- ### 4. Run the System on Raspberry Pi 
- To run full system, it requires 8 terminals running simultaneously.</br>
- ⚠️ Warning! heating issue with Raspberry Pi, Plz use cooling fan.
+  `cost = distance + (traffic x 0.8) + (signal wait x 1.2) + (congestion trend x 0.5) + (blockage risk x 2.0)`
 
- #Terminal 1:
- ```
- cd Smart-Traffic-Control-and-Surveillance-System-v2/traffic_signal_simulation
- source traffic2/bin/activate
- python watch_signals3.py
- ```
- #Terminal 2:
- ```
- cd Smart-Traffic-Control-and-Surveillance-System-v2/traffic_signal_simulation
- source traffic2/bin/activate
- cd ..
- cd lcd
- python watch_count_lcd.py
- ```
- #Terminal 3:
- ```
- cd Smart-Traffic-Control-and-Surveillance-System-v2/traffic_signal_simulation
- source traffic2/bin/activate
- cd ..
- python watchdog_simulation2.py
- ```
- #Terminal 4:
- ```
- cd Smart-Traffic-Control-and-Surveillance-System-v2/traffic_signal_simulation
- source traffic2/bin/activate
- python simulation3.py
- ```
- Note: Below Terminals must run via RealVNC
+  Signal wait is weighted at 30% for emergency vehicles, since they can move through a red with care.
+- **Green corridor.** Any intersection that is on the route and within 1 km of the vehicle is set to all-green. When the vehicle moves past, the saved signal state is restored.
+- **Re-routing.** The route is re-checked about every 1.5 seconds so it follows changing traffic.
+- **Manual override.** A traffic controller can set green, red, extend green or emergency on any intersection, for example during a convoy.
+- **Alerts.** On a detected accident, Twilio sends an SMS with the location to the hospital.
+- **Roles.** Ambulance and fire brigade drivers sign in on their own pages and get the live map and route.
 
- #Terminal 5:
- ```
- cd Smart-Traffic-Control-and-Surveillance-System-v2/traffic_signal_simulation
- source traffic2/bin/activate
- cd ..
- python R1.py --model=custom_yolo11.pt --source=video4.mp4 --resolution=480x480
- ```
- #Terminal 6:
- ```
- cd Smart-Traffic-Control-and-Surveillance-System-v2/traffic_signal_simulation
- source traffic2/bin/activate
- cd ..
- python R2.py --model=custom_yolo11.pt --source=video2.mp4 --resolution=480x480
- ```
- #Terminal 7:
- ```
- cd Smart-Traffic-Control-and-Surveillance-System-v2/traffic_signal_simulation
- source traffic2/bin/activate
- cd ..
- python R3.py --model=custom_yolo11.pt --source=video3.mp4 --resolution=480x480
- ```
- #Terminal 8:
- ```
- cd Smart-Traffic-Control-and-Surveillance-System-v2/traffic_signal_simulation
- source traffic2/bin/activate
- cd ..
- python R4.py --model=custom_yolo11.pt --source=video9.mp4 --resolution=480x480
- ```
-                   
+### 3.5 Security and IAM
 
+- **Passkeys (WebAuthn).** Fingerprint or device login using `@simplewebauthn`. Challenges are stored in Redis.
+- **QR login.** A phone with an enrolled passkey approves a desktop login by QR code.
+- **Bot protection.** Cloudflare Turnstile gate on sign-in, plus a signed gate cookie.
+- **RBAC with location scope.** Roles carry a scope of `national`, `state`, `city` or `square`, so an officer only sees data inside their area.
+- **Sessions.** Stored in PostgreSQL and mirrored in Redis. Admins see active sessions and can revoke any of them.
+- **Audit logs.** Every sensitive action is recorded with user, resource and origin.
+- **Guest mode.** Read-only access to live maps and traffic.
 
-### Map tiles and road data
+### 3.6 Production
 
-The frontend uses Leaflet with OpenStreetMap data. By default it requests
-standard OpenStreetMap tiles from `https://tile.openstreetmap.org/{z}/{x}/{y}.png`.
-Dark views apply a visual filter to those tiles. Public tile availability is
-best effort and subject to the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+| Topic | Approach |
+|-------|----------|
+| Hosting | One VPS (8 vCPU, 16 GB RAM) running Docker Compose |
+| Images | Seven custom images: nginx, ml-service, worker-service, websocket-service, backend, emergency-backend, frontend |
+| CI/CD | GitHub Actions on push to the `deploy` branch builds and pushes images to GitHub Container Registry (GHCR), copies config to the VPS over SCP, then pulls images and restarts containers over SSH |
+| Edge and network | Cloudflare provides DNS, TLS, WAF and DDoS protection in front of Nginx |
+| Reliability | `restart: unless-stopped` on every service, health checks on PostgreSQL and Redis, dependent services wait for healthy dependencies, 60 s graceful stop for PostgreSQL |
+| Resource limits | ML service limited to 6 GB; Redis capped at 128 MB with LRU eviction |
+| Storage | Named volumes for PostgreSQL and Redis data; detection media mounted from `local_data` |
+| Config | All secrets in `.env` on the VPS. Templates: `.env.production.example`, `.env.local.example` |
+| Migrations | Idempotent SQL applied by a one-shot `db-migrate` container with `ON_ERROR_STOP` |
 
-To use CARTO Dark Matter, set `NEXT_PUBLIC_CARTO_API_KEY` when building the
-frontend. CARTO requires a key for raster tiles. For the Docker build, pass
-`--build-arg NEXT_PUBLIC_CARTO_API_KEY=...`. The deploy workflow reads the
-GitHub Actions variable of the same name. Rebuild the frontend after changing
-this value because Next.js embeds public variables at build time. If CARTO
-returns tile errors, the map switches to OSM tiles.
+### 3.7 Technology stack
 
-Intersection road geometry is fetched from Overpass. If it is unavailable or
-has insufficient geometry, the square view shows an approximate layout with a
-retry control. Approximate results are not cached. Browser access to tile
-servers and the frontend server's access to Overpass are both needed for the
-full map experience.
+| Layer | Technology | Use |
+|-------|------------|-----|
+| Edge | Raspberry Pi, camera, Python, gpio, I2C | Capture video, drive 12 LEDs and an LCD countdown |
+| AI | YOLOv11 (Ultralytics), OpenCV | Detection, tracking, speed |
+| OCR | Google Cloud Vision | Number plate reading |
+| ML API | FastAPI, Uvicorn | Run, pause and stop lane detectors |
+| Video | FFmpeg, MediaMTX, HLS | Live lane streams |
+| Backend | Node.js, Next.js API, Express, Socket.IO, `ws` | REST, live updates, emergency routing |
+| Data | PostgreSQL, Redis | Storage, cache, sessions, pub/sub |
+| Frontend | Next.js, React, Tailwind CSS, Recharts, Zustand | Web app and charts |
+| Maps | Leaflet, OpenStreetMap (tiles, Overpass, Nominatim) | Live map and routing |
+| Security | WebAuthn, Cloudflare Turnstile, Nginx | Authentication and protection |
+| Messaging | Twilio | SMS accident alerts |
+| DevOps | Docker, Docker Compose, GitHub Actions, GHCR | Build and deploy |
+
+---
+
+## 4. System Architecture
+
+![Signal-X system architecture](docs/architecture.png)
+
+Request flow in short: a browser reaches Cloudflare, then Nginx. Nginx sends pages to the Next.js client, API calls to the backend, WebSocket traffic to the analytics service, HLS to the ML container, and `/emergency` to the emergency service. The ML container writes lane counts and signal state, the worker pushes them to Redis, and the WebSocket service delivers them to browsers.
+
+---
+
+## 5. Results
+
+Results are from a 24-hour simulation of one four-arm junction with Bangalore-style traffic (peaks at 8 to 11 AM and 5 to 8 PM, about 11,600 vehicles per day), averaged over 4 runs. They are model results, not field measurements. Field pilot numbers will replace them.
+
+| Metric | Fixed timer | Signal-X | Change |
+|--------|-------------|----------|--------|
+| Average wait per vehicle | 52 s | 21 s | -60% |
+| Vehicle-hours lost per day | 166 h | 66 h | -60% |
+| Wait at 9 to 10 AM peak | 60 s | 27 s | -55% |
+| Wait at 5 to 6 PM peak | 57 s | 34 s | -40% |
+| Worst 5% wait | 135 s | 70 s | -48% |
+| Ambulance trip, 8 km, peak hours | 25.2 min | 18.1 min | -28% |
+| Fuel saved per junction per day | n/a | about 80 L | n/a |
+
+Assumptions:
+
+- Fixed plan: 30 s green for each arm.
+- Signal-X: rules from `simulation.py` (2 s per vehicle, 30 s maximum, 3 s yellow) with a 6 s minimum green, 2 s all-red and 15% vehicle counting error.
+- Ambulance route: 10 signals, siren speed 40 km/h falling to 25 km/h in peak traffic. Under the fixed plan it waits for green at each signal. With a green corridor it passes with about 2 s slowdown per junction.
+- Fuel: 0.8 L per idling vehicle-hour.
+
+---
+
+## Repository Structure
+
+```
+signal-x/
+  frontend/            Next.js web app
+  backend/             Next.js API, controllers, models, services
+  emergency-backend/   A*, green corridor, signal controller, Socket.IO
+  ml_service/          FastAPI, YOLO detectors, signal simulation, models
+  worker-service/      traffic.json to Redis publisher
+  websocket-service/   Redis to browser fan-out
+  mediamtx/            RTSP and HLS gateway config
+  nginx/               Gateway config and entrypoint
+  postgres/            init.sql, seed.sql, migrations
+  local_data/          Detection data and accident summaries
+  docker-compose.yml   Production stack
+  .github/workflows/   Build and deploy pipeline
+```
+
+## Links
+
+- Website: https://signal-x.hariomphulre.tech
+
