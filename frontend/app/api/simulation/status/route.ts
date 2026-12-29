@@ -32,6 +32,7 @@ export async function GET() {
       batchStartedAt: payload?.batchStartedAt,
       signalSimulationRunning: payload?.signalSimulationRunning ?? false,
       error: payload?.error ?? null,
+      inferenceMode: payload?.inferenceMode ?? 'server',
     })
   } catch (error) {
     return NextResponse.json({ error: 'Unable to fetch simulation status', details: String(error) }, { status: 500 })

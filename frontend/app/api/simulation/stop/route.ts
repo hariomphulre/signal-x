@@ -12,7 +12,17 @@ export async function POST() {
     if (!response.ok) {
       return NextResponse.json(payload, { status: response.status })
     }
-    return NextResponse.json(payload)
+    const result = NextResponse.json(payload)
+    result.cookies.set({
+      name: 'signalx_onnx_run',
+      value: '',
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      path: '/api/simulation/traffic-count',
+      maxAge: 0,
+    })
+    return result
   } catch (error) {
     return NextResponse.json({ error: 'Unable to stop simulation', details: String(error) }, { status: 500 })
   }

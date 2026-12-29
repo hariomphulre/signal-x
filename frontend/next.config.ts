@@ -49,6 +49,11 @@ const nextConfig: NextConfig = {
       destination: `${mlInternal}/video-files/:path*`,
     })
 
+    rules.push({
+      source: '/model-files/:path*',
+      destination: `${mlInternal}/model-files/:path*`,
+    })
+
     return rules
   },
 }

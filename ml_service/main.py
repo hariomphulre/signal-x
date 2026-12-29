@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import secrets
 import signal
 import shutil
 import subprocess
@@ -9,10 +10,11 @@ import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Literal, Optional
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -49,6 +51,8 @@ STATS_CHANNEL = "simulation:stats"
 ML_MAX_PARTITIONS = max(1, min(4, int(os.getenv("ML_MAX_PARTITIONS", "4"))))
 ML_PARTITION_STAGGER_SEC = max(0.0, float(os.getenv("ML_PARTITION_STAGGER_SEC", "0")))
 STREAM_READY_TIMEOUT_SEC = max(30.0, float(os.getenv("ML_STREAM_READY_TIMEOUT_SEC", "120")))
+ONNX_HEARTBEAT_TIMEOUT_SEC = max(5.0, float(os.getenv("ML_ONNX_HEARTBEAT_TIMEOUT_SEC", "20")))
+ONNX_IMAGE_SIZE = 480
 DISABLE_ML_STATS_LOOP = os.getenv("DISABLE_ML_STATS_LOOP", "false").lower() == "true"
 
 
@@ -60,6 +64,13 @@ class PartitionRunConfig(BaseModel):
 
 class RunRequest(BaseModel):
     partitions: Dict[int, PartitionRunConfig] = Field(default_factory=dict)
+    inferenceMode: Literal["server", "browser"] = "server"
+
+
+class BrowserTrafficUpdate(BaseModel):
+    token: str = Field(min_length=32, max_length=128)
+    partition: int = Field(ge=1, le=4)
+    count: int = Field(ge=0, le=10000)
 
 
 @dataclass
@@ -68,6 +79,7 @@ class PartitionRuntime:
     video: str
     model: str
     resolution: str
+    inference_mode: str
     started_at: float
 
 
@@ -85,10 +97,17 @@ class ProcessManager:
         self._batch_cancel: Optional[threading.Event] = None
         self._batch_start_lock = threading.Lock()
         self._batch_worker_lock = threading.Lock()
+        self._inference_mode = "server"
+        self._browser_run_token: Optional[str] = None
+        self._browser_last_update: Dict[int, float] = {}
 
     def signal_simulation_running(self) -> bool:
         with self._lock:
             return bool(self._signal_process and self._signal_process.poll() is None)
+
+    def browser_run_token(self) -> Optional[str]:
+        with self._lock:
+            return self._browser_run_token
 
     def ensure_signal_simulation(self, started_at: Optional[float] = None) -> None:
         with self._lock:
@@ -231,9 +250,12 @@ class ProcessManager:
         if not video_path.exists():
             raise ValueError(f"Video not found: {cfg.video}")
 
-        model_path = MODELS_DIR / cfg.model
-        if not model_path.exists():
-            raise ValueError(f"Model not found: {cfg.model}")
+        model_name = self._model_name(cfg, self._inference_mode)
+        model_path = (MODELS_DIR / model_name).resolve()
+        if not model_path.is_relative_to(MODELS_DIR.resolve()) or not model_path.is_file():
+            raise ValueError(f"Model not found: {model_name}")
+        if self._inference_mode == "browser" and not Path(f"{model_path}.json").is_file():
+            raise ValueError(f"ONNX model metadata not found: {Path(f'{model_path}.json').name}")
 
         script_path = SCRIPTS_DIR / script_name
         if not script_path.exists():
@@ -249,6 +271,7 @@ class ProcessManager:
                 "-u",
                 str(script_path),
                 f"--partition={partition}",
+                f"--inference-mode={self._inference_mode}",
                 f"--model={model_path}",
                 f"--source={video_path}",
                 f"--resolution={cfg.resolution}",
@@ -272,8 +295,9 @@ class ProcessManager:
             self._partition_runtime[partition] = PartitionRuntime(
                 detector=detector,
                 video=cfg.video,
-                model=cfg.model,
+                model=model_name,
                 resolution=cfg.resolution,
+                inference_mode=self._inference_mode,
                 started_at=launch_ts,
             )
         if not DISABLE_ML_STATS_LOOP:
@@ -356,6 +380,7 @@ class ProcessManager:
                 "batchStartedAt": self._batch_started_at,
                 "starting": self._run_in_progress,
                 "error": self._batch_error,
+                "inferenceMode": self._inference_mode,
             }
 
     def pause_partition(self, partition: int) -> None:
@@ -433,6 +458,9 @@ class ProcessManager:
                     self._batch_error = None
                     self._partition_errors.clear()
                     self._batch_cancel = None
+                    self._browser_run_token = None
+                    self._browser_last_update = {}
+                    self._inference_mode = "server"
 
     @staticmethod
     def _reset_traffic_state() -> None:
@@ -452,6 +480,7 @@ class ProcessManager:
     def _set_safe_signal_state() -> None:
         def reset(data: Dict[str, Any]) -> None:
             for lane in range(1, 5):
+                data[f"M{lane}"] = False
                 data[f"R{lane}"] = True
                 data[f"G{lane}"] = False
                 data[f"Y{lane}"] = False
@@ -460,7 +489,49 @@ class ProcessManager:
         update_traffic_data(reset)
 
     @staticmethod
-    def _validate_batch(req: RunRequest) -> None:
+    def _model_name(cfg: PartitionRunConfig, inference_mode: str) -> str:
+        if inference_mode == "browser" and Path(cfg.model).suffix.lower() == ".pt":
+            return f"{Path(cfg.model).stem}.onnx"
+        return cfg.model
+
+    @staticmethod
+    def _validate_browser_model(model_path: Path, partition: int) -> None:
+        manifest_path = Path(f"{model_path}.json")
+        if not model_path.is_file() or model_path.stat().st_size == 0:
+            raise ValueError(f"Lane {partition} ONNX model is missing or empty: {model_path.name}")
+        try:
+            with manifest_path.open("r", encoding="utf-8") as source:
+                manifest = json.load(source)
+        except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+            raise ValueError(f"Lane {partition} ONNX metadata is unreadable: {manifest_path.name}") from exc
+
+        input_meta = manifest.get("input") if isinstance(manifest, dict) else None
+        outputs = manifest.get("outputs") if isinstance(manifest, dict) else None
+        names = manifest.get("names") if isinstance(manifest, dict) else None
+        if (
+            not isinstance(manifest, dict)
+            or manifest.get("format") != "onnx"
+            or manifest.get("task") != "detect"
+            or manifest.get("imageSize") != ONNX_IMAGE_SIZE
+            or manifest.get("model") != model_path.name
+            or not isinstance(manifest.get("sha256"), str)
+            or len(manifest.get("sha256", "")) != 64
+            or any(char not in "0123456789abcdefABCDEF" for char in manifest.get("sha256", ""))
+            or not isinstance(names, dict)
+            or not names
+            or not all(isinstance(key, str) and isinstance(value, str) for key, value in names.items())
+            or not isinstance(input_meta, dict)
+            or not isinstance(input_meta.get("name"), str)
+            or input_meta.get("shape") != [1, 3, ONNX_IMAGE_SIZE, ONNX_IMAGE_SIZE]
+            or not isinstance(outputs, list)
+            or len(outputs) != 1
+            or not isinstance(outputs[0], dict)
+            or not isinstance(outputs[0].get("name"), str)
+        ):
+            raise ValueError(f"Lane {partition} ONNX metadata is incompatible: {manifest_path.name}")
+
+    @classmethod
+    def _validate_batch(cls, req: RunRequest) -> None:
         if set(req.partitions) != {1, 2, 3, 4}:
             raise ValueError("A surveillance run requires all four lane partitions (1, 2, 3, 4).")
         if ML_MAX_PARTITIONS < 4:
@@ -469,11 +540,14 @@ class ProcessManager:
             if not cfg.video:
                 raise ValueError(f"Lane {partition} requires a video.")
             video_path = (VIDEOS_DIR / cfg.video).resolve()
-            model_path = (MODELS_DIR / cfg.model).resolve()
+            model_name = cls._model_name(cfg, req.inferenceMode)
+            model_path = (MODELS_DIR / model_name).resolve()
             if not video_path.is_relative_to(VIDEOS_DIR.resolve()) or not video_path.is_file():
                 raise ValueError(f"Lane {partition} video not found: {cfg.video}")
             if not model_path.is_relative_to(MODELS_DIR.resolve()) or not model_path.is_file():
-                raise ValueError(f"Lane {partition} model not found: {cfg.model}")
+                raise ValueError(f"Lane {partition} model not found: {model_name}")
+            if req.inferenceMode == "browser":
+                cls._validate_browser_model(model_path, partition)
             if partition not in SCRIPT_BY_PARTITION:
                 raise ValueError(f"Unsupported lane partition: {partition}")
 
@@ -506,6 +580,14 @@ class ProcessManager:
                 except Exception:
                     traffic_snapshot = {}
                 model_ready = [bool(traffic_snapshot.get(f"M{lane}", False)) for lane in range(1, 5)]
+                if self._inference_mode == "browser":
+                    now = time.monotonic()
+                    with self._lock:
+                        model_ready = [
+                            model_ready[lane - 1]
+                            and now - self._browser_last_update.get(lane, 0.0) <= ONNX_HEARTBEAT_TIMEOUT_SEC
+                            for lane in range(1, 5)
+                        ]
                 if all(model_ready):
                     return
             time.sleep(0.25)
@@ -515,12 +597,24 @@ class ProcessManager:
             traffic_snapshot = read_traffic_data()
         except Exception:
             traffic_snapshot = {}
-        missing_models = [str(lane) for lane in range(1, 5) if not traffic_snapshot.get(f"M{lane}", False)]
+        missing_model_lanes = {
+            lane for lane in range(1, 5) if not traffic_snapshot.get(f"M{lane}", False)
+        }
+        if self._inference_mode == "browser":
+            now = time.monotonic()
+            with self._lock:
+                missing_model_lanes.update(
+                    lane
+                    for lane in range(1, 5)
+                    if now - self._browser_last_update.get(lane, 0.0) > ONNX_HEARTBEAT_TIMEOUT_SEC
+                )
+        missing_models = [str(lane) for lane in sorted(missing_model_lanes)]
         details = []
         if missing_streams:
             details.append(f"HLS stream(s) lane {', '.join(missing_streams)}")
         if missing_models:
-            details.append(f"YOLO inference lane(s) {', '.join(missing_models)}")
+            inference_name = "browser ONNX inference" if self._inference_mode == "browser" else "server YOLO inference"
+            details.append(f"{inference_name} lane(s) {', '.join(missing_models)}")
         raise TimeoutError(
             f"Timed out waiting for ready {' and '.join(details) or 'lane pipelines'}."
         )
@@ -545,8 +639,11 @@ class ProcessManager:
         with self._lock:
             if batch_id != self._batch_id or (cancel and cancel.is_set()):
                 return
+            if cancel:
+                cancel.set()
             self._batch_error = message
             self._run_in_progress = False
+            self._browser_run_token = None
             for partition in range(1, 5):
                 self._partition_errors.setdefault(partition, message)
 
@@ -593,7 +690,7 @@ class ProcessManager:
                 return
 
             # Start signals only after all four HLS segments exist and each lane has
-            # published at least one fresh YOLO inference for this batch.
+            # published its first inference result (server YOLO or browser ONNX).
             self.ensure_signal_simulation(started_at=time.time())
             if not self.signal_simulation_running():
                 raise RuntimeError("Traffic signal controller exited during startup.")
@@ -602,6 +699,13 @@ class ProcessManager:
                 if batch_id == self._batch_id and not cancel.is_set():
                     self._run_in_progress = False
                     self._batch_error = None
+            if self._inference_mode == "browser":
+                threading.Thread(
+                    target=self._watch_browser_heartbeats,
+                    args=(batch_id, cancel),
+                    daemon=True,
+                    name=f"browser-onnx-watch-{batch_id}",
+                ).start()
         except Exception as exc:
             if not cancel.is_set():
                 message = str(exc)
@@ -632,6 +736,9 @@ class ProcessManager:
                 self._partition_errors.clear()
                 self._run_in_progress = True
                 self._batch_cancel = cancel
+                self._inference_mode = req.inferenceMode
+                self._browser_run_token = secrets.token_urlsafe(32) if req.inferenceMode == "browser" else None
+                self._browser_last_update = {}
 
             try:
                 for partition in range(1, 5):
@@ -642,6 +749,8 @@ class ProcessManager:
                     if self._batch_id == batch_id:
                         self._run_in_progress = False
                         self._batch_error = "Unable to reset traffic state before starting the four lanes."
+                        self._browser_run_token = None
+                        self._browser_last_update = {}
                 raise
 
             threading.Thread(
@@ -651,6 +760,43 @@ class ProcessManager:
                 name=f"simulation-batch-start-{batch_id}",
             ).start()
             return batch_started_at
+
+    def accept_browser_traffic(self, token: str, partition: int, count: int) -> None:
+        with self._lock:
+            if self._inference_mode != "browser" or not self._browser_run_token:
+                raise ValueError("The active surveillance run is not using browser ONNX inference.")
+            if not secrets.compare_digest(token, self._browser_run_token):
+                raise PermissionError("Invalid browser inference run token.")
+            runtime = self._partition_runtime.get(partition)
+            if not runtime or runtime.detector.poll() is not None:
+                raise ValueError(f"Lane {partition} stream is not running.")
+
+            def apply(data: Dict[str, Any]) -> None:
+                data[f"T{partition}"] = max(0, min(10000, int(count)))
+                data[f"M{partition}"] = True
+
+            update_traffic_data(apply)
+            self._browser_last_update[partition] = time.monotonic()
+
+    def _watch_browser_heartbeats(self, batch_id: int, cancel: threading.Event) -> None:
+        while not cancel.wait(1.0):
+            now = time.monotonic()
+            with self._lock:
+                if batch_id != self._batch_id or self._inference_mode != "browser":
+                    return
+                missing = [
+                    lane
+                    for lane in range(1, 5)
+                    if now - self._browser_last_update.get(lane, 0.0) > ONNX_HEARTBEAT_TIMEOUT_SEC
+                ]
+            if missing:
+                self._fail_batch(
+                    batch_id,
+                    "Browser ONNX inference heartbeat was lost for lane(s) "
+                    + ", ".join(map(str, missing))
+                    + "; traffic signals were stopped for safety.",
+                )
+                return
 
 
 manager = ProcessManager()
@@ -719,6 +865,18 @@ def videos() -> Dict[str, list]:
     return {"videos": all_videos}
 
 
+@app.get("/model-files/{filename}")
+def model_file(filename: str) -> FileResponse:
+    """Expose exported ONNX files and manifests, never the source .pt weights."""
+    if Path(filename).name != filename or not (filename.endswith(".onnx") or filename.endswith(".onnx.json")):
+        raise HTTPException(status_code=404, detail="Model file not found.")
+    path = (MODELS_DIR / filename).resolve()
+    if not path.is_relative_to(MODELS_DIR.resolve()) or not path.is_file():
+        raise HTTPException(status_code=404, detail="Model file not found.")
+    media_type = "application/json" if filename.endswith(".json") else "application/octet-stream"
+    return FileResponse(path, media_type=media_type, headers={"Cache-Control": "public, max-age=3600"})
+
+
 @app.post("/simulation/run")
 def run_simulation(req: RunRequest) -> Dict[str, object]:
     try:
@@ -735,7 +893,20 @@ def run_simulation(req: RunRequest) -> Dict[str, object]:
         "status": status["partitions"],
         "signalSimulationRunning": status["signalSimulationRunning"],
         "error": status["error"],
+        "inferenceMode": status["inferenceMode"],
+        "browserRunToken": manager.browser_run_token(),
     }
+
+
+@app.post("/simulation/traffic-count")
+def browser_traffic_count(payload: BrowserTrafficUpdate) -> Dict[str, bool]:
+    try:
+        manager.accept_browser_traffic(payload.token, payload.partition, payload.count)
+    except PermissionError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"ok": True}
 
 
 @app.post("/simulation/stop")
@@ -767,6 +938,7 @@ def simulation_status() -> Dict[str, object]:
         "batchStartedAt": status["batchStartedAt"],
         "starting": status["starting"],
         "error": status["error"],
+        "inferenceMode": status["inferenceMode"],
     }
 
 

@@ -17,7 +17,6 @@ from typing import Any
 
 import cv2
 import numpy as np
-from ultralytics import YOLO
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT_DIR))
@@ -116,6 +115,8 @@ def _start_ffmpeg(hls_index: Path, width: int, height: int) -> subprocess.Popen:
 
 def _load_model_async(model_path: str, holder: list, err: list) -> None:
     try:
+        from ultralytics import YOLO
+
         _log(f"Loading YOLO model: {model_path}")
         holder.append(YOLO(model_path, task="detect"))
         _log("YOLO model ready")
@@ -194,6 +195,7 @@ def _draw_overlay(frame: np.ndarray, overlay: OverlayState, partition: int) -> n
 def run_partition() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--partition", type=int, required=True)
+    parser.add_argument("--inference-mode", choices=("server", "browser"), default="server")
     parser.add_argument("--model", required=True)
     parser.add_argument("--source", required=True)
     parser.add_argument("--resolution", default="500x300")
@@ -216,11 +218,14 @@ def run_partition() -> None:
 
     model_holder: list = []
     model_err: list = []
-    threading.Thread(
-        target=_load_model_async,
-        args=(args.model, model_holder, model_err),
-        daemon=True,
-    ).start()
+    if args.inference_mode == "server":
+        threading.Thread(
+            target=_load_model_async,
+            args=(args.model, model_holder, model_err),
+            daemon=True,
+        ).start()
+    else:
+        _log(f"Partition {partition}: browser ONNX inference enabled; VPS is serving HLS only")
 
     frame_interval = 1.0 / OUTPUT_FPS
     frame_idx = 0
@@ -272,7 +277,9 @@ def run_partition() -> None:
             frame = cv2.resize(frame, (width, height))
             frame_idx += 1
 
-            if model_err:
+            if args.inference_mode == "browser":
+                out = frame
+            elif model_err:
                 out = frame.copy()
                 cv2.putText(
                     out,

@@ -39,6 +39,7 @@ export default function SimulationPage() {
   /** Videos locked when Run was clicked — prevents stream/dropdown from switching mid-run */
   const [lockedVideos, setLockedVideos] = useState<Partial<Record<LaneId, string>> | null>(null)
   const [wsUrl, setWsUrl] = useState<string | null>(null)
+  const [inferenceMode, setInferenceMode] = useState<'server' | 'browser'>('browser')
   /** Full traffic.json from WebSocket (partition scripts + simulation.py). */
   const [trafficLiveSnapshot, setTrafficLiveSnapshot] = useState<TrafficState | null>(null)
 
@@ -81,6 +82,7 @@ export default function SimulationPage() {
       .then((status) => {
         const partitionStatus = status.status || {}
         setWsUrl(status.wsUrl || null)
+        setInferenceMode(status.inferenceMode || 'server')
         setStreamStatus({
           1: partitionStatus[1] || { running: false },
           2: partitionStatus[2] || { running: false },
@@ -157,6 +159,7 @@ export default function SimulationPage() {
       }
       setStreamStatus(nextStatus)
       setWsUrl(response.wsUrl || null)
+      setInferenceMode(response.inferenceMode || 'server')
       setIsRunning(true)
       setTrafficLiveSnapshot(null)
       setStartupAccepted(true)
@@ -365,6 +368,8 @@ export default function SimulationPage() {
               streamStartedAt={streamStatus[lane].startedAt}
               partitionRunning={Boolean(streamStatus[lane].running && streamStatus[lane].streamReady)}
               simulationRunning={isRunning || isStarting}
+              inferenceMode={inferenceMode}
+              model={streamStatus[lane].model}
               usedVideos={usedVideos}
               availableVideos={availableVideos}
               onVideoChange={handleVideoChange}

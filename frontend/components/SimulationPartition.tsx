@@ -5,6 +5,7 @@ import { FiAlertTriangle, FiPause, FiPlay, FiRotateCw, FiX } from 'react-icons/f
 import { FaAmbulance, FaFireAlt, FaCarCrash } from 'react-icons/fa'
 import { PiFireTruckFill } from 'react-icons/pi'
 import type { TrafficState } from '@/lib/api'
+import { inferVideoFrame } from '@/lib/browser-onnx'
 import {
   getSimulationVideoUrl,
   type SimulationVideo,
@@ -55,9 +56,12 @@ interface SimulationPartitionProps {
   streamUrl?: string
   streamStartedAt?: number
   partitionRunning?: boolean
+  inferenceMode?: 'server' | 'browser'
+  model?: string
   partitionError?: string
   simulationRunning?: boolean
   expanded?: boolean
+  layoutVisible?: boolean
   onClose?: (lane: LaneId) => void
   usedVideos: string[]
   availableVideos: SimulationVideo[]
@@ -72,24 +76,99 @@ export default function SimulationPartition({
   streamUrl,
   streamStartedAt,
   partitionRunning = false,
+  inferenceMode = 'server',
+  model,
   partitionError,
   simulationRunning = false,
   expanded = false,
+  layoutVisible = true,
   onClose,
   usedVideos,
   availableVideos,
   onVideoChange,
 }: SimulationPartitionProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
+  const overlayCanvasRef = useRef<HTMLCanvasElement>(null)
   const hlsRef = useRef<{ destroy: () => void } | null>(null)
   const livePlayingRef = useRef(false)
   const [isPlaying, setIsPlaying] = useState(false)
   const [videoError, setVideoError] = useState(false)
   const [streamLoading, setStreamLoading] = useState(false)
   const [streamStalled, setStreamStalled] = useState(false)
+  const [browserInferenceError, setBrowserInferenceError] = useState<string | null>(null)
 
   const activeVideoFile = simulationRunning && lockedVideo ? lockedVideo : selectedVideo
   const showLiveStream = simulationRunning && partitionRunning && Boolean(streamUrl)
+
+  // In browser mode, run ONNX inference against the VPS HLS stream. Every lane
+  // remains mounted while hidden from the layout so all four feeds keep updating.
+  useEffect(() => {
+    const video = videoRef.current
+    const overlay = overlayCanvasRef.current
+    if (
+      !video ||
+      !overlay ||
+      inferenceMode !== 'browser' ||
+      !showLiveStream
+    ) {
+      setBrowserInferenceError(null)
+      if (overlay) {
+        const context = overlay.getContext('2d')
+        context?.clearRect(0, 0, overlay.width, overlay.height)
+      }
+      return
+    }
+
+    let cancelled = false
+    let timer: number | undefined
+    let retryDelay = 350
+    const scratchCanvas = document.createElement('canvas')
+    const modelName = (model || 'new_car4_with_helmet.pt').replace(/\.pt$/i, '.onnx')
+    const modelUrl = `/model-files/${encodeURIComponent(modelName)}`
+
+    const inferNextFrame = async () => {
+      if (cancelled) return
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+        try {
+          const result = await inferVideoFrame(
+            modelUrl,
+            video,
+            scratchCanvas,
+            overlay,
+            expanded ? 'contain' : 'cover'
+          )
+          if (cancelled) return
+          const response = await fetch('/api/simulation/traffic-count', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ partition: lane, count: result.vehicleCount }),
+            cache: 'no-store',
+          })
+          if (!response.ok) {
+            const payload = await response.json().catch(() => ({}))
+            throw new Error(payload.detail || `Traffic count update failed (${response.status}).`)
+          }
+          retryDelay = 350
+          setBrowserInferenceError(null)
+        } catch (error) {
+          retryDelay = Math.min(retryDelay * 2, 10_000)
+          if (!cancelled) {
+            setBrowserInferenceError(error instanceof Error ? error.message : 'Browser ONNX inference failed.')
+          }
+        }
+      }
+      if (!cancelled) timer = window.setTimeout(inferNextFrame, retryDelay)
+    }
+
+    setBrowserInferenceError(null)
+    void inferNextFrame()
+    return () => {
+      cancelled = true
+      if (timer !== undefined) window.clearTimeout(timer)
+      const context = overlay.getContext('2d')
+      context?.clearRect(0, 0, overlay.width, overlay.height)
+    }
+  }, [expanded, inferenceMode, lane, model, showLiveStream])
 
   // Pipeline failed or not up yet while simulation is marked running
   useEffect(() => {
@@ -300,7 +379,19 @@ export default function SimulationPartition({
     : 'flex flex-1 flex-col gap-4 lg:flex-row'
 
   return (
-    <div className={`bg-[#131314] border-r border-b border-[#3c4043] p-3 ${partitionSize} flex flex-col gap-2`}>
+    <div
+      aria-hidden={layoutVisible ? undefined : true}
+      style={layoutVisible ? undefined : {
+        position: 'fixed',
+        left: '-12000px',
+        top: 0,
+        width: 500,
+        height: 300,
+        opacity: 0,
+        pointerEvents: 'none',
+      }}
+      className={`bg-[#131314] border-r border-b border-[#3c4043] p-3 ${partitionSize} flex flex-col gap-2`}
+    >
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3 min-w-0">
           <h2 className="text-sm font-medium text-[#202124] dark:text-[#e8eaed]">
@@ -405,6 +496,13 @@ export default function SimulationPartition({
               setStreamLoading(false)
             }}
           />
+          {inferenceMode === 'browser' && showLiveStream && (
+            <canvas
+              ref={overlayCanvasRef}
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 h-full w-full"
+            />
+          )}
 
           {streamLoading && simulationRunning && !videoError && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/50 text-sm text-white px-4 text-center">
@@ -445,6 +543,11 @@ export default function SimulationPartition({
               </span>
             </button>
           ) : null}
+          {browserInferenceError && showLiveStream && !videoError && (
+            <div className="absolute bottom-2 left-2 right-2 rounded border border-[#f28b82]/50 bg-black/75 px-2 py-1 text-xs text-[#f28b82]">
+              ONNX inference: {browserInferenceError}
+            </div>
+          )}
         </div>
 
         <div className="flex-1 flex items-center justify-center gap-3 min-w-0">

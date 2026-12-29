@@ -23,6 +23,7 @@ export interface SimulationStatusResponse {
   batchStartedAt?: number
   signalSimulationRunning?: boolean
   error?: string | null
+  inferenceMode?: 'server' | 'browser'
 }
 
 function enrichPartitionStatus(

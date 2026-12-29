@@ -53,6 +53,7 @@ export default function SimulationPage() {
   const [startupAccepted, setStartupAccepted] = useState(false)
   const [isStopping, setIsStopping] = useState(false)
   const [isPause, setIsPause] = useState(false)
+  const [inferenceMode, setInferenceMode] = useState<'server' | 'browser'>('browser')
   const [streamStatus, setStreamStatus] = useState<Record<LaneId, SimulationPartitionStatus>>({
     1: { running: false },
     2: { running: false },
@@ -168,6 +169,7 @@ export default function SimulationPage() {
         const partitionStatus = status.status || {}
         setError(status.error || null)
         setWsUrl(status.wsUrl || null)
+        setInferenceMode(status.inferenceMode || 'server')
         setStreamStatus({
           1: partitionStatus[1] || { running: false },
           2: partitionStatus[2] || { running: false },
@@ -249,6 +251,7 @@ export default function SimulationPage() {
       })
 
       setWsUrl(response.wsUrl || null)
+      setInferenceMode(response.inferenceMode || 'server')
       setIsRunning(true)
       setTrafficLiveSnapshot(null)
 
@@ -480,6 +483,7 @@ export default function SimulationPage() {
       if (results[2].status === 'fulfilled') {
         const status = results[2].value
         setWsUrl(status.wsUrl || null)
+        setInferenceMode(status.inferenceMode || 'server')
         const nextStatus = applyStreamStatus(status.status || {})
         const hasRunning = LANES.some((lane) => nextStatus[lane]?.running)
         setIsStarting(Boolean(status.starting))
@@ -692,16 +696,17 @@ export default function SimulationPage() {
 
         (isLocked ?
           (
-            visibleLanes.length === 0 ? (
-              <div className="flex min-h-[320px] flex-col items-center justify-center gap-2 border-b border-[#3c4043] bg-[#131314] px-5 text-center">
-                <div className="text-sm font-medium text-[#e8eaed]">No cameras on this layout</div>
-                <p className="max-w-sm text-sm text-[#9aa0a6]">
-                  Use Add Camera to choose which surveillance feeds to display.
-                </p>
-              </div>
-            ) : (
+            <>
+              {visibleLanes.length === 0 && (
+                <div className="flex min-h-[320px] flex-col items-center justify-center gap-2 border-b border-[#3c4043] bg-[#131314] px-5 text-center">
+                  <div className="text-sm font-medium text-[#e8eaed]">No cameras on this layout</div>
+                  <p className="max-w-sm text-sm text-[#9aa0a6]">
+                    Use Add Camera to choose which surveillance feeds to display.
+                  </p>
+                </div>
+              )}
               <div className={`grid grid-cols-1 gap-0 ${visibleLanes.length > 1 ? 'xl:grid-cols-2' : ''}`}>
-                {visibleLanes.map((lane) => (
+                {LANES.map((lane) => (
                   <SimulationPartition
                     key={lane}
                     lane={lane}
@@ -713,7 +718,10 @@ export default function SimulationPage() {
                     partitionError={streamStatus[lane].error}
                     partitionRunning={Boolean(streamStatus[lane].running && streamStatus[lane].streamReady)}
                     simulationRunning={isRunning || isStarting}
-                    expanded={visibleLanes.length === 1}
+                    inferenceMode={inferenceMode}
+                    model={streamStatus[lane].model}
+                    layoutVisible={visibleLanes.includes(lane)}
+                    expanded={visibleLanes.length === 1 && visibleLanes.includes(lane)}
                     usedVideos={usedVideos}
                     availableVideos={availableVideos}
                     onVideoChange={handleVideoChange}
@@ -721,7 +729,7 @@ export default function SimulationPage() {
                   />
                 ))}
               </div>
-            )
+            </>
           )
           :
           (

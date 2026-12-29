@@ -55,13 +55,6 @@ server {
         proxy_read_timeout 86400;
     }
 
-    # ML service
-    location /ml/ {
-        rewrite ^/ml/(.*)$ /$1 break;
-        proxy_pass http://ml-service:8000;
-        proxy_set_header Host $host;
-    }
-
     location /streams/ {
         proxy_pass http://ml-service:8000;
         proxy_buffering off;
@@ -72,6 +65,19 @@ server {
     location /video-files/ {
         proxy_pass http://ml-service:8000;
         proxy_set_header Host $host;
+    }
+
+    location /model-files/ {
+        proxy_pass http://ml-service:8000;
+        proxy_set_header Host $host;
+        add_header Cache-Control "public, max-age=3600";
+    }
+
+    location ^~ /onnxruntime/ {
+        proxy_pass http://frontend:3000;
+        proxy_set_header Host $host;
+        proxy_hide_header Cache-Control;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
     }
 
     # Emergency Socket (Socket.IO)
