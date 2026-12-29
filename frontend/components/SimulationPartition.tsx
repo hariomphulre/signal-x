@@ -5,7 +5,7 @@ import { FiAlertTriangle, FiPause, FiPlay, FiRotateCw, FiX } from 'react-icons/f
 import { FaAmbulance, FaFireAlt, FaCarCrash } from 'react-icons/fa'
 import { PiFireTruckFill } from 'react-icons/pi'
 import type { TrafficState } from '@/lib/api'
-import { inferVideoFrame } from '@/lib/browser-onnx'
+import { drawDetections, inferVideoFrame, type BrowserDetection, type DetectionSource } from '@/lib/browser-onnx'
 import {
   getSimulationVideoUrl,
   type SimulationVideo,
@@ -89,16 +89,36 @@ export default function SimulationPartition({
 }: SimulationPartitionProps) {
   const videoRef = useRef<HTMLVideoElement>(null)
   const overlayCanvasRef = useRef<HTMLCanvasElement>(null)
+  const latestDetectionsRef = useRef<Record<DetectionSource, BrowserDetection[]>>({
+    traffic: [],
+    accident: [],
+    ambulance: [],
+  })
+  const inferenceFitRef = useRef<'cover' | 'contain'>('cover')
   const hlsRef = useRef<{ destroy: () => void } | null>(null)
   const livePlayingRef = useRef(false)
   const [isPlaying, setIsPlaying] = useState(false)
   const [videoError, setVideoError] = useState(false)
   const [streamLoading, setStreamLoading] = useState(false)
   const [streamStalled, setStreamStalled] = useState(false)
-  const [browserInferenceError, setBrowserInferenceError] = useState<string | null>(null)
+  const [browserInferenceErrors, setBrowserInferenceErrors] = useState<Record<DetectionSource, string | null>>({
+    traffic: null,
+    accident: null,
+    ambulance: null,
+  })
+  const [inferenceCounts, setInferenceCounts] = useState<Record<DetectionSource, number>>({
+    traffic: 0,
+    accident: 0,
+    ambulance: 0,
+  })
 
   const activeVideoFile = simulationRunning && lockedVideo ? lockedVideo : selectedVideo
   const showLiveStream = simulationRunning && partitionRunning && Boolean(streamUrl)
+  const activeInferenceErrors = (Object.entries(browserInferenceErrors) as Array<[DetectionSource, string | null]>)
+    .filter(([, message]) => Boolean(message))
+    .map(([source, message]) => `${source}: ${message}`)
+    .join(' · ')
+  inferenceFitRef.current = expanded ? 'contain' : 'cover'
 
   // In browser mode, run ONNX inference against the VPS HLS stream. Every lane
   // remains mounted while hidden from the layout so all four feeds keep updating.
@@ -111,7 +131,9 @@ export default function SimulationPartition({
       inferenceMode !== 'browser' ||
       !showLiveStream
     ) {
-      setBrowserInferenceError(null)
+      latestDetectionsRef.current = { traffic: [], accident: [], ambulance: [] }
+      setBrowserInferenceErrors({ traffic: null, accident: null, ambulance: null })
+      setInferenceCounts({ traffic: 0, accident: 0, ambulance: 0 })
       if (overlay) {
         const context = overlay.getContext('2d')
         context?.clearRect(0, 0, overlay.width, overlay.height)
@@ -120,55 +142,106 @@ export default function SimulationPartition({
     }
 
     let cancelled = false
-    let timer: number | undefined
-    let retryDelay = 350
-    const scratchCanvas = document.createElement('canvas')
-    const modelName = (model || 'new_car4_with_helmet.pt').replace(/\.pt$/i, '.onnx')
-    const modelUrl = `/model-files/${encodeURIComponent(modelName)}`
-
-    const inferNextFrame = async () => {
-      if (cancelled) return
-      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
-        try {
-          const result = await inferVideoFrame(
-            modelUrl,
-            video,
-            scratchCanvas,
-            overlay,
-            expanded ? 'contain' : 'cover'
-          )
-          if (cancelled) return
-          const response = await fetch('/api/simulation/traffic-count', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ partition: lane, count: result.vehicleCount }),
-            cache: 'no-store',
-          })
-          if (!response.ok) {
-            const payload = await response.json().catch(() => ({}))
-            throw new Error(payload.detail || `Traffic count update failed (${response.status}).`)
-          }
-          retryDelay = 350
-          setBrowserInferenceError(null)
-        } catch (error) {
-          retryDelay = Math.min(retryDelay * 2, 10_000)
-          if (!cancelled) {
-            setBrowserInferenceError(error instanceof Error ? error.message : 'Browser ONNX inference failed.')
-          }
-        }
-      }
-      if (!cancelled) timer = window.setTimeout(inferNextFrame, retryDelay)
+    const timers = new Set<number>()
+    const trafficModel = (model || 'new_car4_with_helmet.pt').replace(/\.pt$/i, '.onnx')
+    const modelRuns: Array<{ source: DetectionSource; modelName: string; intervalMs: number }> = [
+      { source: 'traffic', modelName: trafficModel, intervalMs: 350 },
+    ]
+    if (layoutVisible) {
+      modelRuns.push(
+        { source: 'accident', modelName: 'new_accident_2.onnx', intervalMs: 1000 },
+        { source: 'ambulance', modelName: 'new_ambulance_7.onnx', intervalMs: 1000 }
+      )
     }
 
-    setBrowserInferenceError(null)
-    void inferNextFrame()
+    latestDetectionsRef.current = { traffic: [], accident: [], ambulance: [] }
+    setInferenceCounts({ traffic: 0, accident: 0, ambulance: 0 })
+    setBrowserInferenceErrors({ traffic: null, accident: null, ambulance: null })
+
+    const renderOverlay = () => {
+      drawDetections(
+        overlay,
+        video,
+        [
+          ...latestDetectionsRef.current.traffic,
+          ...latestDetectionsRef.current.accident,
+          ...latestDetectionsRef.current.ambulance,
+        ],
+        inferenceFitRef.current
+      )
+    }
+
+    const runModel = async (
+      source: DetectionSource,
+      modelName: string,
+      intervalMs: number,
+      scratchCanvas: HTMLCanvasElement,
+      retryDelay = intervalMs
+    ): Promise<void> => {
+      if (cancelled) return
+      let nextDelay = retryDelay
+      if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) {
+        try {
+          const modelUrl = `/model-files/${encodeURIComponent(modelName)}`
+          const result = await inferVideoFrame(modelUrl, video, scratchCanvas)
+          if (cancelled) return
+
+          latestDetectionsRef.current = {
+            ...latestDetectionsRef.current,
+            [source]: result.detections.map((detection) => ({ ...detection, source })),
+          }
+          renderOverlay()
+          setInferenceCounts((current) => ({
+            ...current,
+            [source]: source === 'traffic' ? result.vehicleCount : result.detections.length,
+          }))
+          setBrowserInferenceErrors((current) => ({ ...current, [source]: null }))
+
+          if (source === 'traffic') {
+            const response = await fetch('/api/simulation/traffic-count', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ partition: lane, count: result.vehicleCount }),
+              cache: 'no-store',
+            })
+            if (!response.ok) {
+              const payload = await response.json().catch(() => ({}))
+              throw new Error(payload.detail || `Traffic count update failed (${response.status}).`)
+            }
+          }
+          nextDelay = intervalMs
+        } catch (error) {
+          if (cancelled) return
+          latestDetectionsRef.current = { ...latestDetectionsRef.current, [source]: [] }
+          renderOverlay()
+          setInferenceCounts((current) => ({ ...current, [source]: 0 }))
+          setBrowserInferenceErrors((current) => ({
+            ...current,
+            [source]: error instanceof Error ? error.message : `${source} ONNX inference failed.`,
+          }))
+          nextDelay = Math.min(Math.max(intervalMs, nextDelay) * 2, 10_000)
+        }
+      }
+      if (!cancelled) {
+        const timer = window.setTimeout(() => {
+          timers.delete(timer)
+          void runModel(source, modelName, intervalMs, scratchCanvas, nextDelay)
+        }, nextDelay)
+        timers.add(timer)
+      }
+    }
+
+    for (const run of modelRuns) {
+      void runModel(run.source, run.modelName, run.intervalMs, document.createElement('canvas'))
+    }
     return () => {
       cancelled = true
-      if (timer !== undefined) window.clearTimeout(timer)
+      for (const timer of timers) window.clearTimeout(timer)
+      timers.clear()
       const context = overlay.getContext('2d')
       context?.clearRect(0, 0, overlay.width, overlay.height)
     }
-  }, [expanded, inferenceMode, lane, model, showLiveStream])
+  }, [inferenceMode, lane, layoutVisible, model, showLiveStream])
 
   // Pipeline failed or not up yet while simulation is marked running
   useEffect(() => {
@@ -503,6 +576,13 @@ export default function SimulationPartition({
               className="pointer-events-none absolute inset-0 h-full w-full"
             />
           )}
+          {inferenceMode === 'browser' && showLiveStream && layoutVisible && (
+            <div className="absolute left-2 top-2 z-10 flex flex-wrap gap-1.5 rounded-md border border-white/10 bg-black/75 px-2 py-1 text-[10px] font-medium text-white shadow-sm">
+              <span className="text-[#33d17a]">Vehicles {inferenceCounts.traffic}</span>
+              <span className="text-[#fb923c]">Accidents {inferenceCounts.accident}</span>
+              <span className="text-[#60a5fa]">Ambulance {inferenceCounts.ambulance}</span>
+            </div>
+          )}
 
           {streamLoading && simulationRunning && !videoError && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/50 text-sm text-white px-4 text-center">
@@ -543,9 +623,9 @@ export default function SimulationPartition({
               </span>
             </button>
           ) : null}
-          {browserInferenceError && showLiveStream && !videoError && (
+          {activeInferenceErrors && showLiveStream && !videoError && (
             <div className="absolute bottom-2 left-2 right-2 rounded border border-[#f28b82]/50 bg-black/75 px-2 py-1 text-xs text-[#f28b82]">
-              ONNX inference: {browserInferenceError}
+              ONNX inference: {activeInferenceErrors}
             </div>
           )}
         </div>

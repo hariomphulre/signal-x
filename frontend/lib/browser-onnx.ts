@@ -5,7 +5,10 @@ export interface BrowserDetection {
   y2: number
   confidence: number
   label: string
+  source?: DetectionSource
 }
+
+export type DetectionSource = 'traffic' | 'accident' | 'ambulance'
 
 interface ModelManifest {
   format: 'onnx'
@@ -278,7 +281,7 @@ function decodeOutput(
   return kept
 }
 
-function drawDetections(
+export function drawDetections(
   canvas: HTMLCanvasElement,
   video: HTMLVideoElement,
   detections: BrowserDetection[],
@@ -306,11 +309,17 @@ function drawDetections(
     const y = offsetY + detection.y1 * scale
     const boxWidth = (detection.x2 - detection.x1) * scale
     const boxHeight = (detection.y2 - detection.y1) * scale
-    context.strokeStyle = '#33d17a'
+    const color = detection.source === 'accident'
+      ? '#fb923c'
+      : detection.source === 'ambulance'
+        ? '#60a5fa'
+        : '#33d17a'
+    context.strokeStyle = color
     context.strokeRect(x, y, boxWidth, boxHeight)
-    const label = `${detection.label} ${Math.round(detection.confidence * 100)}%`
+    const source = detection.source ? `${detection.source.toUpperCase()} · ` : ''
+    const label = `${source}${detection.label} ${Math.round(detection.confidence * 100)}%`
     const labelWidth = context.measureText(label).width + 10
-    context.fillStyle = '#0b1f12e8'
+    context.fillStyle = `${color}e8`
     context.fillRect(x, Math.max(0, y - 20), labelWidth, 19)
     context.fillStyle = '#ffffff'
     context.fillText(label, x + 5, Math.max(14, y - 6))
@@ -320,9 +329,7 @@ function drawDetections(
 export async function inferVideoFrame(
   modelUrl: string,
   video: HTMLVideoElement,
-  scratchCanvas: HTMLCanvasElement,
-  overlayCanvas: HTMLCanvasElement,
-  fit: 'cover' | 'contain'
+  scratchCanvas: HTMLCanvasElement
 ): Promise<{ detections: BrowserDetection[]; vehicleCount: number }> {
   const loaded = await loadModel(modelUrl)
   const previous = inferenceTails.get(modelUrl) ?? Promise.resolve()
@@ -371,7 +378,6 @@ export async function inferVideoFrame(
       loaded.manifest.names,
       transform
     )
-    drawDetections(overlayCanvas, video, detections, fit)
     const vehicleCount = detections.filter((item) => VEHICLE_LABELS.has(item.label.toLowerCase())).length
     return { detections, vehicleCount }
   } finally {
