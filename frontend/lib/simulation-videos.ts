@@ -76,5 +76,5 @@ export async function getDefaultVideoByLane(): Promise<Record<1 | 2 | 3 | 4, str
 }
 
 export function getSimulationVideoUrl(file: string): string {
-  return `/api/videos/${encodeURIComponent(file)}`
+  return `/video-files/${encodeURIComponent(file)}`
 }

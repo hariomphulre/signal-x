@@ -84,6 +84,10 @@ def _start_ffmpeg(hls_index: Path, width: int, height: int) -> subprocess.Popen:
             "-",
             "-c:v",
             "libx264",
+            # Browser H.264 decoders commonly reject 4:4:4 output from the
+            # default RGB-to-YUV conversion. Keep HLS segments broadly playable.
+            "-pix_fmt",
+            "yuv420p",
             "-preset",
             "veryfast",
             "-tune",

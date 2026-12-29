@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { FiAlertTriangle, FiPause, FiPlay, FiRotateCw } from 'react-icons/fi'
+import { FiAlertTriangle, FiPause, FiPlay, FiRotateCw, FiX } from 'react-icons/fi'
 import { FaAmbulance, FaFireAlt, FaCarCrash } from 'react-icons/fa'
 import { PiFireTruckFill } from 'react-icons/pi'
 import type { TrafficState } from '@/lib/api'
@@ -57,6 +57,8 @@ interface SimulationPartitionProps {
   partitionRunning?: boolean
   partitionError?: string
   simulationRunning?: boolean
+  expanded?: boolean
+  onClose?: (lane: LaneId) => void
   usedVideos: string[]
   availableVideos: SimulationVideo[]
   onVideoChange: (lane: LaneId, file: string) => void
@@ -72,6 +74,8 @@ export default function SimulationPartition({
   partitionRunning = false,
   partitionError,
   simulationRunning = false,
+  expanded = false,
+  onClose,
   usedVideos,
   availableVideos,
   onVideoChange,
@@ -121,13 +125,15 @@ export default function SimulationPartition({
     }
 
     video.pause()
-    video.removeAttribute('src')
-    video.load()
     video.src = getSimulationVideoUrl(selectedVideo)
     video.load()
     setIsPlaying(false)
     setVideoError(false)
     setStreamLoading(false)
+    void video.play().catch(() => {
+      // Muted previews usually autoplay; keep the play overlay usable when a
+      // browser or user setting blocks it.
+    })
   }, [simulationRunning, selectedVideo])
 
   // Live mode: wait for HLS manifest, then autoplay (no extra click)
@@ -289,6 +295,9 @@ export default function SimulationPartition({
   const heavyTraffic = trafficCount !== null && trafficCount > 5
 
   const selectValue = activeVideoFile
+  const videoFrameSize = expanded
+    ? 'max-w-none aspect-video min-h-[300px] max-h-[72vh]'
+    : 'max-w-[500px] h-[300px]'
 
   return (
     <div className="bg-[#131314] border-r border-b border-[#3c4043] p-3 h-full flex flex-col gap-2">
@@ -361,17 +370,29 @@ export default function SimulationPartition({
           >
             <IoMdRefresh className="w-5 h-5" />
           </button>
+          {onClose && (
+            <button
+              type="button"
+              onClick={() => onClose(lane)}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[#3c4043] bg-[#1b1c1e] text-[#9aa0a6] transition-colors hover:border-[#7a3434] hover:bg-[#351b1b] hover:text-[#f28b82] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8ab4f8]"
+              title={`Remove Camera ${lane} from layout`}
+              aria-label={`Remove Camera ${lane} from layout`}
+            >
+              <FiX className="h-4 w-4" />
+            </button>
+          )}
         </div>
       </div>
 
       <div className="flex flex-col lg:flex-row gap-4 flex-1">
-        <div className="relative w-full max-w-[500px] h-[300px] shrink-0 mx-auto lg:mx-0 rounded-lg overflow-hidden bg-[#111827] border border-[#dadce0] dark:border-[#3c4043]">
+        <div className={`relative w-full ${videoFrameSize} shrink-0 mx-auto lg:mx-0 rounded-lg overflow-hidden bg-[#111827] border border-[#dadce0] dark:border-[#3c4043]`}>
           <video
             ref={videoRef}
             className="w-full h-full object-cover"
             playsInline
-            autoPlay={showLiveStream}
+            autoPlay
             loop={!showLiveStream}
+            preload="metadata"
             muted
             onPlay={() => setIsPlaying(true)}
             onPause={() => setIsPlaying(false)}

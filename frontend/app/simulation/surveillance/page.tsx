@@ -1,6 +1,6 @@
 'use client'
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import SimulationPartition from '@/components/SimulationPartition'
 import type { LaneId } from '@/components/SignalLanePanel'
 import { getTrafficState, type TrafficState } from '@/lib/api'
@@ -16,7 +16,7 @@ import {
 } from '@/lib/simulation'
 import { IoIosPlay, IoMdRefresh } from 'react-icons/io'
 import { IoPlayOutline, IoSearchSharp, IoStopOutline } from 'react-icons/io5'
-import { FiPause, FiPlay } from 'react-icons/fi'
+import { FiChevronDown, FiPause, FiPlay, FiPlus } from 'react-icons/fi'
 import { LuPause } from 'react-icons/lu'
 import { GrPause, GrResume } from 'react-icons/gr'
 import { RxResume } from 'react-icons/rx'
@@ -26,6 +26,7 @@ import { useLocationFilter } from '@/context/LocationFilterContext'
 import { MAP_SIGNALS } from '@/map/MapData';
 
 const LANES: LaneId[] = [1, 2, 3, 4]
+const CAMERA_LAYOUT_STORAGE_KEY = 'signal-x-surveillance-camera-layout'
 
 const DynamicMap = dynamic(() => import('@/components/RealMap'), { 
   ssr: false, 
@@ -63,6 +64,69 @@ export default function SimulationPage() {
   const [wsUrl, setWsUrl] = useState<string | null>(null)
   /** Full traffic.json from WebSocket (partition scripts + simulation.py). */
   const [trafficLiveSnapshot, setTrafficLiveSnapshot] = useState<TrafficState | null>(null)
+  const [visibleLanes, setVisibleLanes] = useState<LaneId[]>(LANES)
+  const [cameraMenuOpen, setCameraMenuOpen] = useState(false)
+  const [cameraLayoutLoaded, setCameraLayoutLoaded] = useState(false)
+  const cameraMenuRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem(CAMERA_LAYOUT_STORAGE_KEY)
+      if (saved !== null) {
+        const parsed: unknown = JSON.parse(saved)
+        if (Array.isArray(parsed)) {
+          const savedLanes = new Set(
+            parsed.filter((lane): lane is LaneId => LANES.includes(lane as LaneId))
+          )
+          setVisibleLanes(LANES.filter((lane) => savedLanes.has(lane)))
+        }
+      }
+    } catch {
+      // Keep the default four camera layout if stored preferences are invalid.
+    } finally {
+      setCameraLayoutLoaded(true)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!cameraLayoutLoaded) return
+    try {
+      window.localStorage.setItem(CAMERA_LAYOUT_STORAGE_KEY, JSON.stringify(visibleLanes))
+    } catch {
+      // Layout preferences are optional when browser storage is unavailable.
+    }
+  }, [cameraLayoutLoaded, visibleLanes])
+
+  useEffect(() => {
+    if (!cameraMenuOpen) return
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && !cameraMenuRef.current?.contains(event.target)) {
+        setCameraMenuOpen(false)
+      }
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCameraMenuOpen(false)
+    }
+    document.addEventListener('pointerdown', closeOnOutsidePointer)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsidePointer)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [cameraMenuOpen])
+
+  const handleAddCamera = useCallback((lane: LaneId) => {
+    setVisibleLanes((previous) =>
+      previous.includes(lane)
+        ? previous
+        : LANES.filter((candidate) => previous.includes(candidate) || candidate === lane)
+    )
+    setCameraMenuOpen(false)
+  }, [])
+
+  const handleCloseCamera = useCallback((lane: LaneId) => {
+    setVisibleLanes((previous) => previous.filter((candidate) => candidate !== lane))
+  }, [])
 
   // Load available videos and set defaults
   useEffect(() => {
@@ -460,14 +524,57 @@ export default function SimulationPage() {
 
   return (
     <div className="max-w-full px-0 py-0">
-      <div className="w-full flex items-center justify-between h-13 mb-0 border-b border-[#3c4043] bg-[#131314] p-1 shadow-xl relative z-[100]">
+      <div className="relative z-[100] mb-0 flex min-h-[52px] w-full flex-wrap items-center justify-between gap-y-1 border-b border-[#3c4043] bg-[#131314] p-1 shadow-xl">
         <div className="flex items-center min-w-0 flex-1">
           <div>
             <p className="text-[#ffffff] font-mono text-xl ml-4">Live Surveillance</p>
           </div>
         </div>
-        <div className="flex gap-1">
-          <div className="shrink-0 self-start sm:self-center flex items-center gap-1">
+        <div className="flex w-full justify-end gap-1 sm:w-auto">
+          <div className="flex w-full flex-wrap items-center justify-end gap-1 sm:w-auto">
+            <div className="relative" ref={cameraMenuRef}>
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={cameraMenuOpen}
+                onClick={() => setCameraMenuOpen((open) => !open)}
+                className="inline-flex items-center gap-2 rounded-md border border-[#3c4043] bg-[#1b1c1e] px-3 py-1.5 text-sm font-medium text-[#bdc1c6] transition-colors hover:border-[#5f6368] hover:bg-[#202124] hover:text-[#e8eaed] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8ab4f8]"
+              >
+                <FiPlus className="h-4 w-4 text-[#8ab4f8]" />
+                <span>Add Camera</span>
+                <FiChevronDown className={`h-4 w-4 text-[#9aa0a6] transition-transform ${cameraMenuOpen ? 'rotate-180' : ''}`} />
+              </button>
+
+              {cameraMenuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Add a camera to the surveillance layout"
+                  className="absolute right-0 top-full z-[120] mt-2 w-56 overflow-hidden rounded-lg border border-[#3c4043] bg-[#1b1c1e] p-1 shadow-2xl"
+                >
+                  <p className="px-3 py-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#80868b]">
+                    Cameras
+                  </p>
+                  {LANES.map((lane) => {
+                    const isVisible = visibleLanes.includes(lane)
+                    return (
+                      <button
+                        key={lane}
+                        type="button"
+                        role="menuitem"
+                        disabled={isVisible}
+                        onClick={() => handleAddCamera(lane)}
+                        className="flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm text-[#e8eaed] transition-colors hover:bg-[#2d2e31] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#8ab4f8] disabled:cursor-default disabled:text-[#80868b]"
+                      >
+                        <span>Camera {lane}</span>
+                        <span className={`text-xs ${isVisible ? 'text-[#81c995]' : 'text-[#9aa0a6]'}`}>
+                          {isVisible ? 'On layout' : 'Add'}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+            </div>
             <div className="group flex items-center gap-1 px-2 mr-3 justify-center hover:bg-[#202124] rounded-sm transition-all"
               onClick={handleRun}
             >
@@ -585,25 +692,36 @@ export default function SimulationPage() {
 
         (isLocked ?
           (
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-0">
-              {LANES.map((lane) => (
-                <SimulationPartition
-                  key={lane}
-                  lane={lane}
-                  selectedVideo={videoByLane[lane]}
-                  lockedVideo={lockedVideos?.[lane]}
-                  state={displayTrafficState}
-                  streamUrl={streamStatus[lane].streamReady ? streamStatus[lane].streamUrl : undefined}
-                  streamStartedAt={streamStatus[lane].startedAt}
-                  partitionError={streamStatus[lane].error}
-                  partitionRunning={Boolean(streamStatus[lane].running && streamStatus[lane].streamReady)}
-                  simulationRunning={isRunning || isStarting}
-                  usedVideos={usedVideos}
-                  availableVideos={availableVideos}
-                  onVideoChange={handleVideoChange}
-                />
-              ))}
-            </div>
+            visibleLanes.length === 0 ? (
+              <div className="flex min-h-[320px] flex-col items-center justify-center gap-2 border-b border-[#3c4043] bg-[#131314] px-5 text-center">
+                <div className="text-sm font-medium text-[#e8eaed]">No cameras on this layout</div>
+                <p className="max-w-sm text-sm text-[#9aa0a6]">
+                  Use Add Camera to choose which surveillance feeds to display.
+                </p>
+              </div>
+            ) : (
+              <div className={`grid grid-cols-1 gap-0 ${visibleLanes.length > 1 ? 'xl:grid-cols-2' : ''}`}>
+                {visibleLanes.map((lane) => (
+                  <SimulationPartition
+                    key={lane}
+                    lane={lane}
+                    selectedVideo={videoByLane[lane]}
+                    lockedVideo={lockedVideos?.[lane]}
+                    state={displayTrafficState}
+                    streamUrl={streamStatus[lane].streamReady ? streamStatus[lane].streamUrl : undefined}
+                    streamStartedAt={streamStatus[lane].startedAt}
+                    partitionError={streamStatus[lane].error}
+                    partitionRunning={Boolean(streamStatus[lane].running && streamStatus[lane].streamReady)}
+                    simulationRunning={isRunning || isStarting}
+                    expanded={visibleLanes.length === 1}
+                    usedVideos={usedVideos}
+                    availableVideos={availableVideos}
+                    onVideoChange={handleVideoChange}
+                    onClose={handleCloseCamera}
+                  />
+                ))}
+              </div>
+            )
           )
           :
           (
