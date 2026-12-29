@@ -6,6 +6,8 @@ export interface RunSimulationPayload {
 
 export interface SimulationPartitionStatus {
   running: boolean
+  streamReady?: boolean
+  modelReady?: boolean
   video?: string
   model?: string
   resolution?: string
@@ -20,6 +22,7 @@ export interface SimulationStatusResponse {
   starting?: boolean
   batchStartedAt?: number
   signalSimulationRunning?: boolean
+  error?: string | null
 }
 
 function enrichPartitionStatus(
@@ -43,7 +46,10 @@ export async function runSimulation(payload: RunSimulationPayload): Promise<Simu
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   })
-  if (!res.ok) throw new Error('Failed to start simulation')
+  if (!res.ok) {
+    const payload = await res.json().catch(() => ({}))
+    throw new Error(payload.detail || payload.error || 'Failed to start simulation')
+  }
   const data = (await res.json()) as SimulationStatusResponse
   return {
     ...data,

@@ -526,8 +526,9 @@ export interface TrafficState {
 }
 
 export const getTrafficState = async (): Promise<TrafficState> => {
-  const response = await axiosInstance.get('/api/signals/state');
-  return response.data ?? {};
+  const response = await fetch('/api/simulation/traffic-state', { cache: 'no-store' });
+  if (!response.ok) throw new Error('Unable to fetch signal state');
+  return (await response.json()) ?? {};
 };
 
 // ── IAM & Sessions ────────────────────────────────────────────────────────────

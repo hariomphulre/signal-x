@@ -49,6 +49,7 @@ export default function SimulationPage() {
   const [contentRefreshKey, setContentRefreshKey] = useState(0)
   const [isRunning, setIsRunning] = useState(false)
   const [isStarting, setIsStarting] = useState(false)
+  const [startupAccepted, setStartupAccepted] = useState(false)
   const [isStopping, setIsStopping] = useState(false)
   const [isPause, setIsPause] = useState(false)
   const [streamStatus, setStreamStatus] = useState<Record<LaneId, SimulationPartitionStatus>>({
@@ -58,7 +59,7 @@ export default function SimulationPage() {
     4: { running: false },
   })
   /** Videos locked when Run was clicked — prevents stream/dropdown from switching mid-run */
-  const [lockedVideos, setLockedVideos] = useState<Record<LaneId, string> | null>(null)
+  const [lockedVideos, setLockedVideos] = useState<Partial<Record<LaneId, string>> | null>(null)
   const [wsUrl, setWsUrl] = useState<string | null>(null)
   /** Full traffic.json from WebSocket (partition scripts + simulation.py). */
   const [trafficLiveSnapshot, setTrafficLiveSnapshot] = useState<TrafficState | null>(null)
@@ -101,6 +102,7 @@ export default function SimulationPage() {
     getSimulationStatus()
       .then((status) => {
         const partitionStatus = status.status || {}
+        setError(status.error || null)
         setWsUrl(status.wsUrl || null)
         setStreamStatus({
           1: partitionStatus[1] || { running: false },
@@ -109,9 +111,10 @@ export default function SimulationPage() {
           4: partitionStatus[4] || { running: false },
         })
         const hasRunning = LANES.some((lane) => partitionStatus[lane]?.running)
+        setIsStarting(Boolean(status.starting))
+        setStartupAccepted(Boolean(status.starting))
+        setIsRunning(hasRunning || Boolean(status.signalSimulationRunning))
         if (!hasRunning) return
-
-        setIsRunning(true)
         const locked = {} as Record<LaneId, string>
         for (const lane of LANES) {
           const v = partitionStatus[lane]?.video
@@ -192,7 +195,8 @@ export default function SimulationPage() {
             lane,
             {
               running: Boolean(response.status?.[lane]?.running),
-              streamUrl: response.status?.[lane]?.running
+              streamReady: Boolean(response.status?.[lane]?.streamReady),
+              streamUrl: response.status?.[lane]?.streamReady
                 ? `/streams/partition${lane}/index.m3u8`
                 : undefined,
               startedAt: response.status?.[lane]?.startedAt ?? batchStartedAt,
@@ -202,47 +206,89 @@ export default function SimulationPage() {
           ])
         ) as Record<number, SimulationPartitionStatus>
       )
+      setStartupAccepted(true)
+    } catch (startError) {
+      setError(startError instanceof Error ? startError.message : 'Unable to start simulation pipelines')
+      setIsRunning(false)
+      setIsStarting(false)
+      setStartupAccepted(false)
+      setLockedVideos(null)
+    }
+  }, [isRunning, videoByLane, applyStreamStatus])
 
-      const deadline = Date.now() + 120_000
-      let ready = false
+  useEffect(() => {
+    if (!isStarting || !startupAccepted) return
+    let cancelled = false
 
-      while (Date.now() < deadline) {
-        const latest = await getSimulationStatus()
-        const nextStatus = applyStreamStatus(latest.status || {})
-        const allRunning = LANES.every((lane) => nextStatus[lane]?.running)
-        if (allRunning && !latest.starting) {
-          ready = true
-          break
+    const monitorStartup = async () => {
+      const deadline = Date.now() + 150_000
+      let failure: string | null = null
+
+      while (!cancelled && Date.now() < deadline) {
+        try {
+          const latest = await getSimulationStatus()
+          const nextStatus = applyStreamStatus(latest.status || {})
+          const locked = {} as Partial<Record<LaneId, string>>
+          for (const lane of LANES) {
+            const video = nextStatus[lane]?.video
+            if (typeof video === 'string' && video) locked[lane] = video
+          }
+          if (Object.keys(locked).length > 0) {
+            setLockedVideos((previous) => ({ ...(previous || {}), ...locked }))
+            setVideoByLane((previous) => ({ ...previous, ...locked }))
+          }
+          const allStreamsReady = LANES.every(
+            (lane) => nextStatus[lane]?.running && nextStatus[lane]?.streamReady
+          )
+
+          if (latest.error) {
+            failure = latest.error
+            break
+          }
+          if (allStreamsReady && latest.signalSimulationRunning && !latest.starting) {
+            setIsRunning(true)
+            setIsStarting(false)
+            setStartupAccepted(false)
+            return
+          }
+          if (!latest.starting && !latest.signalSimulationRunning) {
+            failure = 'Traffic signals did not start after the four live streams became ready.'
+            break
+          }
+        } catch {
+          // A short status API interruption should not cancel an otherwise healthy startup.
         }
         await sleep(300)
       }
 
-      if (!ready) {
-        const finalStatus = await getSimulationStatus()
-        const nextStatus = applyStreamStatus(finalStatus.status || {})
-        const anyRunning = LANES.some((lane) => nextStatus[lane]?.running)
-        if (!anyRunning) {
-          const errors = LANES.map((lane) => nextStatus[lane]?.error).filter(Boolean)
-          setError(
-            errors.length > 0
-              ? `Simulation pipelines failed: ${errors[0]}`
-              : 'Simulation pipelines did not start. Check ml_service logs (docker compose logs ml-service).'
-          )
-          setLockedVideos(null)
-          setIsRunning(false)
-          return
-        }
-      }
-    } catch {
-      setError('Unable to start simulation pipelines')
+      if (cancelled) return
+      if (!failure) failure = 'Timed out waiting for all four live streams and traffic signals.'
+      await stopSimulation().catch(() => {})
+      setError(failure)
       setIsRunning(false)
-      setLockedVideos(null)
-    } finally {
       setIsStarting(false)
+      setStartupAccepted(false)
+      setIsPause(false)
+      setLockedVideos(null)
+      setWsUrl(null)
+      setTrafficLiveSnapshot(null)
+      setStreamStatus({
+        1: { running: false, streamReady: false },
+        2: { running: false, streamReady: false },
+        3: { running: false, streamReady: false },
+        4: { running: false, streamReady: false },
+      })
     }
-  }, [isRunning, videoByLane, applyStreamStatus])
+
+    void monitorStartup()
+    return () => {
+      cancelled = true
+    }
+  }, [isStarting, startupAccepted, applyStreamStatus])
 
   const handleStop = useCallback(async () => {
+    setIsStarting(false)
+    setStartupAccepted(false)
     setIsStopping(true)
     setError(null)
     try {
@@ -253,10 +299,10 @@ export default function SimulationPage() {
       setWsUrl(null)
       setTrafficLiveSnapshot(null)
       setStreamStatus({
-        1: { running: false },
-        2: { running: false },
-        3: { running: false },
-        4: { running: false },
+        1: { running: false, streamReady: false },
+        2: { running: false, streamReady: false },
+        3: { running: false, streamReady: false },
+        4: { running: false, streamReady: false },
       })
     } catch {
       setError('Unable to stop simulation pipelines')
@@ -310,7 +356,6 @@ export default function SimulationPage() {
         const data = await getTrafficState()
         if (!cancelled) {
           setState(data)
-          setError(null)
         }
       } catch {
         if (!cancelled) {
@@ -329,10 +374,10 @@ export default function SimulationPage() {
 
   const handleVideoChange = useCallback(
     (lane: LaneId, file: string) => {
-      if (isRunning) return
+      if (isRunning || isStarting) return
       setVideoByLane((prev) => ({ ...prev, [lane]: file }))
     },
-    [isRunning]
+    [isRunning, isStarting]
   )
 
   const usedVideos = LANES.map((lane) => videoByLane[lane])
@@ -373,7 +418,9 @@ export default function SimulationPage() {
         setWsUrl(status.wsUrl || null)
         const nextStatus = applyStreamStatus(status.status || {})
         const hasRunning = LANES.some((lane) => nextStatus[lane]?.running)
-        setIsRunning(hasRunning)
+        setIsStarting(Boolean(status.starting))
+        setStartupAccepted(Boolean(status.starting))
+        setIsRunning(hasRunning || Boolean(status.signalSimulationRunning))
 
         if (hasRunning) {
           const locked = {} as Record<LaneId, string>
@@ -546,11 +593,11 @@ export default function SimulationPage() {
                   selectedVideo={videoByLane[lane]}
                   lockedVideo={lockedVideos?.[lane]}
                   state={displayTrafficState}
-                  streamUrl={streamStatus[lane].running ? streamStatus[lane].streamUrl : undefined}
+                  streamUrl={streamStatus[lane].streamReady ? streamStatus[lane].streamUrl : undefined}
                   streamStartedAt={streamStatus[lane].startedAt}
                   partitionError={streamStatus[lane].error}
-                  partitionRunning={streamStatus[lane].running}
-                  simulationRunning={isRunning}
+                  partitionRunning={Boolean(streamStatus[lane].running && streamStatus[lane].streamReady)}
+                  simulationRunning={isRunning || isStarting}
                   usedVideos={usedVideos}
                   availableVideos={availableVideos}
                   onVideoChange={handleVideoChange}

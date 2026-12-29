@@ -12,7 +12,17 @@ export async function POST() {
     if (!response.ok) {
       return NextResponse.json(payload, { status: response.status })
     }
-    return NextResponse.json(payload)
+    const status = payload?.status || {}
+    for (const key of ['1', '2', '3', '4']) {
+      const partition = status[key] || { running: false, streamReady: false }
+      if (partition.streamReady) {
+        partition.streamUrl = `/streams/partition${key}/index.m3u8`
+      } else {
+        delete partition.streamUrl
+      }
+      status[key] = partition
+    }
+    return NextResponse.json({ ...payload, status })
   } catch (error) {
     return NextResponse.json({ error: 'Unable to pause simulation', details: String(error) }, { status: 500 })
   }

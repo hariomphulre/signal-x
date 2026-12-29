@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     const status = payload?.status || {}
     for (const key of ['1', '2', '3', '4']) {
       const partition = status[key] || { running: false }
-      if (partition.running) {
+      if (partition.streamReady) {
         partition.streamUrl = `/streams/partition${key}/index.m3u8`
       } else {
         delete partition.streamUrl
@@ -37,6 +37,7 @@ export async function POST(request: Request) {
       starting: payload?.starting ?? false,
       batchStartedAt: payload?.batchStartedAt,
       signalSimulationRunning: payload?.signalSimulationRunning ?? false,
+      error: payload?.error ?? null,
     })
   } catch (error) {
     return NextResponse.json({ error: 'Unable to start simulation', details: String(error) }, { status: 500 })

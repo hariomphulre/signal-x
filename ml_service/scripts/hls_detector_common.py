@@ -6,7 +6,6 @@ when inference completes (never substitutes a stale full frame).
 
 import argparse
 import json
-import shutil
 import subprocess
 import sys
 import threading
@@ -18,16 +17,15 @@ from typing import Any
 
 import cv2
 import numpy as np
-from filelock import FileLock
 from ultralytics import YOLO
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
-TRAFFIC_JSON = ROOT_DIR / "traffic_signal_simulation" / "traffic.json"
-TRAFFIC_TMP = Path(str(TRAFFIC_JSON) + ".tmp")
-TRAFFIC_LOCK = Path(str(TRAFFIC_JSON) + ".lock")
+sys.path.insert(0, str(ROOT_DIR))
+from traffic_signal_simulation.traffic_state import update_traffic_data
+
 
 CONF_THRESHOLD = 0.5
-VEHICLE_CLASSES = frozenset({"car", "bike", "bus", "truck"})
+VEHICLE_CLASSES = frozenset({"car", "bike", "motorcycle", "motorbike", "bus", "truck"})
 OUTPUT_FPS = 15
 INFER_EVERY_N_FRAMES = 3
 TRAFFIC_WRITE_INTERVAL_SEC = 0.5
@@ -62,27 +60,11 @@ def parse_resolution(value: str) -> tuple[int, int]:
 
 
 def update_partition_traffic_r1_style(partition: int, object_count: int) -> None:
-    file_path = str(TRAFFIC_JSON)
-    temp_path = str(TRAFFIC_TMP)
-    lock_path = str(TRAFFIC_LOCK)
+    def apply(data: dict[str, Any]) -> None:
+        data[f"T{partition}"] = max(0, int(object_count))
+        data[f"M{partition}"] = True
 
-    with FileLock(lock_path):
-        try:
-            with open(file_path, "r", encoding="utf-8") as f:
-                traffic_vol_dict = json.load(f)
-        except (FileNotFoundError, json.JSONDecodeError):
-            traffic_vol_dict = {}
-
-        traffic_vol_dict[f"T{partition}"] = int(object_count)
-
-        try:
-            with open(temp_path, "w", encoding="utf-8") as temp_file:
-                json.dump(traffic_vol_dict, temp_file, indent=4)
-            shutil.move(temp_path, file_path)
-        except Exception:
-            if Path(temp_path).exists():
-                Path(temp_path).unlink(missing_ok=True)  # type: ignore[arg-type]
-            raise
+    update_traffic_data(apply)
 
 
 def _start_ffmpeg(hls_index: Path, width: int, height: int) -> subprocess.Popen:
@@ -264,6 +246,9 @@ def run_partition() -> None:
             with overlay_lock:
                 latest_overlay["state"] = overlay
             pending_traffic_count["value"] = overlay.object_count
+        except Exception as exc:
+            model_err.append(exc)
+            _log(f"YOLO inference failed: {exc}")
         finally:
             infer_busy["flag"] = False
 

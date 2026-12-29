@@ -161,12 +161,14 @@ services:
 
     environment:
       REDIS_URL: redis://redis:6379/0
-      TRAFFIC_JSON_PATH: /ml_service/traffic_signal_simulation/traffic.json
+      ML_SERVICE_URL: http://ml-service:8000
       TRAFFIC_POLL_MS: "500"
 
     depends_on:
       redis:
         condition: service_healthy
+      ml-service:
+        condition: service_started
 
     init: true
     restart: unless-stopped
@@ -180,7 +182,6 @@ services:
 
     environment:
       REDIS_URL: redis://redis:6379/0
-      TRAFFIC_JSON_PATH: /ml_service/traffic_signal_simulation/traffic.json
       PORT: "8080"
 
     depends_on:

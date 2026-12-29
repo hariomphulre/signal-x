@@ -17,7 +17,7 @@ export async function GET() {
     const status = payload?.status || {}
     for (const key of ['1', '2', '3', '4']) {
       const partition = status[key] || { running: false }
-      if (partition.running) {
+      if (partition.streamReady) {
         partition.streamUrl = `/streams/partition${key}/index.m3u8`
       } else {
         delete partition.streamUrl
@@ -31,6 +31,7 @@ export async function GET() {
       starting: payload?.starting ?? false,
       batchStartedAt: payload?.batchStartedAt,
       signalSimulationRunning: payload?.signalSimulationRunning ?? false,
+      error: payload?.error ?? null,
     })
   } catch (error) {
     return NextResponse.json({ error: 'Unable to fetch simulation status', details: String(error) }, { status: 500 })

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import signal
 import shutil
 import subprocess
 import sys
@@ -10,16 +11,19 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from filelock import FileLock
 from pydantic import BaseModel, Field
 
+from traffic_signal_simulation.traffic_state import read_traffic_data, update_traffic_data
+
 try:
-    import redis.asyncio as redis
+    import redis as redis_sync
+    import redis.asyncio as redis_async
 except Exception:  # pragma: no cover
-    redis = None
+    redis_sync = None
+    redis_async = None
 
 
 ROOT_DIR = Path(__file__).resolve().parent
@@ -28,8 +32,8 @@ VIDEOS_DIR = ROOT_DIR / "videos"
 STREAMS_DIR = ROOT_DIR / "streams"
 MODELS_DIR = ROOT_DIR / "models"
 TRAFFIC_JSON = ROOT_DIR / "traffic_signal_simulation" / "traffic.json"
-TRAFFIC_LOCK = Path(str(TRAFFIC_JSON) + ".lock")
 SIMULATION_SCRIPT = ROOT_DIR / "traffic_signal_simulation" / "simulation.py"
+SIMULATION_RUNNER_SCRIPT = ROOT_DIR / "traffic_signal_simulation" / "traffic_controller_runner.py"
 
 SCRIPT_BY_PARTITION = {
     1: "partition1_stream.py",
@@ -38,13 +42,13 @@ SCRIPT_BY_PARTITION = {
     4: "partition4_stream.py",
 }
 
-# DEFAULT_MODEL = os.getenv("ML_DEFAULT_MODEL", "new_car4_with_helmet.pt")
-DEFAULT_MODEL = "yolo26n.pt"
+DEFAULT_MODEL = os.getenv("ML_DEFAULT_MODEL", "new_car4_with_helmet.pt")
 DEFAULT_RESOLUTION = os.getenv("ML_DEFAULT_RESOLUTION", "500x300")
 REDIS_URL = os.getenv("REDIS_URL", "")
 STATS_CHANNEL = "simulation:stats"
 ML_MAX_PARTITIONS = max(1, min(4, int(os.getenv("ML_MAX_PARTITIONS", "4"))))
 ML_PARTITION_STAGGER_SEC = max(0.0, float(os.getenv("ML_PARTITION_STAGGER_SEC", "0")))
+STREAM_READY_TIMEOUT_SEC = max(30.0, float(os.getenv("ML_STREAM_READY_TIMEOUT_SEC", "120")))
 DISABLE_ML_STATS_LOOP = os.getenv("DISABLE_ML_STATS_LOOP", "false").lower() == "true"
 
 
@@ -72,11 +76,15 @@ class ProcessManager:
         self._lock = threading.Lock()
         self._partition_runtime: Dict[int, PartitionRuntime] = {}
         self._signal_process: Optional[subprocess.Popen] = None
-        self._stop_event = threading.Event()
         self._stats_thread: Optional[threading.Thread] = None
         self._batch_started_at: Optional[float] = None
         self._run_in_progress = False
         self._partition_errors: Dict[int, str] = {}
+        self._batch_error: Optional[str] = None
+        self._batch_id = 0
+        self._batch_cancel: Optional[threading.Event] = None
+        self._batch_start_lock = threading.Lock()
+        self._batch_worker_lock = threading.Lock()
 
     def signal_simulation_running(self) -> bool:
         with self._lock:
@@ -87,40 +95,66 @@ class ProcessManager:
             running = self._signal_process and self._signal_process.poll() is None
             if running:
                 return
-            self._signal_process = subprocess.Popen(
-                [sys.executable, str(SIMULATION_SCRIPT)],
+            process = subprocess.Popen(
+                [sys.executable, str(SIMULATION_RUNNER_SCRIPT)],
                 cwd=str(SIMULATION_SCRIPT.parent),
+                start_new_session=True,
             )
+            self._signal_process = process
+            batch_id = self._batch_id
             if started_at is not None:
                 self._batch_started_at = started_at
+
+        # Catch import, parse, and state-file failures before reporting the
+        # four-lane startup as successful.
+        deadline = time.monotonic() + 1.0
+        while process.poll() is None and time.monotonic() < deadline:
+            time.sleep(0.05)
+        if process.poll() is not None:
+            with self._lock:
+                if self._signal_process is process:
+                    self._signal_process = None
+            raise RuntimeError(
+                f"Traffic signal controller exited during startup (code {process.returncode})."
+            )
+        threading.Thread(
+            target=self._watch_signal_process,
+            args=(process, batch_id),
+            daemon=True,
+            name=f"traffic-signal-watch-{batch_id}",
+        ).start()
+
+    def _watch_signal_process(self, process: subprocess.Popen, batch_id: int) -> None:
+        code = process.wait()
+        with self._lock:
+            unexpected_exit = self._signal_process is process and self._batch_id == batch_id
+        if unexpected_exit:
+            self._fail_batch(
+                batch_id,
+                f"Traffic signal controller exited unexpectedly (code {code}).",
+            )
 
     def _ensure_stats_loop(self) -> None:
         if self._stats_thread and self._stats_thread.is_alive():
             return
-        self._stop_event.clear()
         self._stats_thread = threading.Thread(target=self._stats_loop, daemon=True)
         self._stats_thread.start()
 
     def _stats_loop(self) -> None:
-        while not self._stop_event.is_set():
+        while True:
             snapshot = self._read_traffic_snapshot()
             if snapshot:
                 publish_stats(snapshot)
             time.sleep(0.5)
 
     def _read_traffic_snapshot(self) -> Dict[str, Any]:
-        """Full traffic.json (R1–R4 + simulation.py); FileLock matches partition scripts."""
+        """Read a complete snapshot using the same lock as both traffic writers."""
         try:
-            with FileLock(str(TRAFFIC_LOCK)):
-                if not TRAFFIC_JSON.exists():
-                    return {}
-                data = json.loads(TRAFFIC_JSON.read_text(encoding="utf-8"))
-            if not isinstance(data, dict):
-                return {}
-            out: Dict[str, Any] = dict(data)
-            out["ts"] = int(time.time())
-            return out
-        except Exception:
+            data = read_traffic_data()
+            data["ts"] = int(time.time())
+            return data
+        except Exception as exc:
+            print(f"[traffic-state] snapshot read failed: {exc}", flush=True)
             return {}
 
     def _log_detector_output(self, partition: int, process: subprocess.Popen) -> None:
@@ -128,21 +162,44 @@ class ProcessManager:
         try:
             if process.stdout:
                 for line in process.stdout:
-                    print(f"{prefix} {line.rstrip()}", flush=True)
+                    output = line.rstrip()
+                    print(f"{prefix} {output}", flush=True)
+                    if output.startswith(("YOLO load failed:", "YOLO inference failed:")):
+                        with self._lock:
+                            self._partition_errors[partition] = output
+                            runtime = self._partition_runtime.get(partition)
+                            batch_id = self._batch_id
+                            runtime_is_current = bool(runtime and runtime.detector is process)
+                        if runtime_is_current:
+                            self._fail_batch(batch_id, f"Lane {partition} model pipeline failed: {output}")
         except Exception:
             pass
         code = process.wait()
         if code != 0:
             print(f"{prefix} exited with code {code}", flush=True)
+        with self._lock:
+            runtime = self._partition_runtime.get(partition)
+            runtime_is_current = bool(runtime and runtime.detector is process)
+            batch_id = self._batch_id
+            self._partition_errors.setdefault(partition, f"partition process exited (code {code})")
+        if runtime_is_current:
+            self._fail_batch(batch_id, f"Lane {partition} process exited (code {code}).")
 
     def _stop_process(self, process: subprocess.Popen) -> None:
         if process.poll() is not None:
             return
-        process.terminate()
+        try:
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
+            return
         try:
             process.wait(timeout=5)
         except subprocess.TimeoutExpired:
-            process.kill()
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            process.wait(timeout=2)
 
     def stop_partition(self, partition: int) -> None:
         with self._lock:
@@ -202,6 +259,7 @@ class ProcessManager:
             stdout=subprocess.PIPE,
             text=True,
             bufsize=1,
+            start_new_session=True,
         )
         threading.Thread(
             target=self._log_detector_output,
@@ -239,37 +297,66 @@ class ProcessManager:
                 if rt.detector.poll() is None
             )
 
+    @staticmethod
+    def _stream_is_ready(partition: int) -> bool:
+        stream_dir = (STREAMS_DIR / f"partition{partition}").resolve()
+        playlist = stream_dir / "index.m3u8"
+        try:
+            content = playlist.read_text(encoding="utf-8")
+            if not content.startswith("#EXTM3U") or "#EXTINF:" not in content:
+                return False
+            for entry in content.splitlines():
+                entry = entry.strip()
+                if not entry or entry.startswith("#"):
+                    continue
+                segment = (stream_dir / entry).resolve()
+                if segment.is_relative_to(stream_dir) and segment.is_file() and segment.stat().st_size > 0:
+                    return True
+        except (OSError, UnicodeError):
+            return False
+        return False
+
     def status(self) -> Dict[str, object]:
         payload: Dict[int, Dict[str, object]] = {}
+        try:
+            traffic_snapshot = read_traffic_data()
+        except Exception:
+            traffic_snapshot = {}
         with self._lock:
             for partition in range(1, 5):
                 runtime = self._partition_runtime.get(partition)
                 if not runtime:
                     err = self._partition_errors.get(partition)
                     payload[partition] = (
-                        {"running": False, "error": err} if err else {"running": False}
+                        {"running": False, "streamReady": False, "error": err}
+                        if err
+                        else {"running": False, "streamReady": False}
                     )
                     continue
                 running = runtime.detector.poll() is None
+                stream_ready = running and self._stream_is_ready(partition)
                 part_status: Dict[str, object] = {
                     "running": running,
+                    "streamReady": stream_ready,
+                    "modelReady": bool(traffic_snapshot.get(f"M{partition}", False)),
                     "video": runtime.video,
                     "model": runtime.model,
                     "resolution": runtime.resolution,
                     "startedAt": runtime.started_at,
                 }
-                if running:
-                    part_status["streamPath"] = f"/streams/partition{partition}/index.m3u8"
-                elif partition in self._partition_errors:
+                if partition in self._partition_errors:
                     part_status["error"] = self._partition_errors[partition]
+                if stream_ready:
+                    part_status["streamPath"] = f"/streams/partition{partition}/index.m3u8"
                 payload[partition] = part_status
 
-        return {
-            "partitions": payload,
-            "signalSimulationRunning": self.signal_simulation_running(),
-            "batchStartedAt": self._batch_started_at,
-            "starting": self._run_in_progress,
-        }
+            return {
+                "partitions": payload,
+                "signalSimulationRunning": bool(self._signal_process and self._signal_process.poll() is None),
+                "batchStartedAt": self._batch_started_at,
+                "starting": self._run_in_progress,
+                "error": self._batch_error,
+            }
 
     def pause_partition(self, partition: int) -> None:
         """Pause a partition by sending SIGSTOP to its process."""
@@ -320,56 +407,250 @@ class ProcessManager:
                     pass
 
     def stop_all(self) -> None:
-        for partition in [1, 2, 3, 4]:
-            self.stop_partition(partition)
+        # Serialize stop against both batch creation and the previous batch worker.
+        # This prevents a canceled worker from launching into a subsequent run.
+        with self._batch_start_lock:
+            with self._lock:
+                cancel = self._batch_cancel
+                if cancel:
+                    cancel.set()
+                self._run_in_progress = False
+            with self._batch_worker_lock:
+                # Stop the signal writer first so it cannot race with other traffic writes.
+                with self._lock:
+                    signal_process = self._signal_process
+                    self._signal_process = None
+                if signal_process:
+                    self._stop_process(signal_process)
+                for partition in range(1, 5):
+                    self.stop_partition(partition)
+                try:
+                    self._set_safe_signal_state()
+                except Exception as exc:
+                    print(f"[simulation] unable to set all-red state after stop: {exc}", flush=True)
+                with self._lock:
+                    self._batch_started_at = None
+                    self._batch_error = None
+                    self._partition_errors.clear()
+                    self._batch_cancel = None
+
+    @staticmethod
+    def _reset_traffic_state() -> None:
+        def reset(data: Dict[str, Any]) -> None:
+            for lane in range(1, 5):
+                data[f"T{lane}"] = 0
+                data[f"M{lane}"] = False
+                data[f"A{lane}"] = False
+                data[f"R{lane}"] = True
+                data[f"G{lane}"] = False
+                data[f"Y{lane}"] = False
+                data[f"C{lane}"] = 0
+
+        update_traffic_data(reset)
+
+    @staticmethod
+    def _set_safe_signal_state() -> None:
+        def reset(data: Dict[str, Any]) -> None:
+            for lane in range(1, 5):
+                data[f"R{lane}"] = True
+                data[f"G{lane}"] = False
+                data[f"Y{lane}"] = False
+                data[f"C{lane}"] = 0
+
+        update_traffic_data(reset)
+
+    @staticmethod
+    def _validate_batch(req: RunRequest) -> None:
+        if set(req.partitions) != {1, 2, 3, 4}:
+            raise ValueError("A surveillance run requires all four lane partitions (1, 2, 3, 4).")
+        if ML_MAX_PARTITIONS < 4:
+            raise ValueError("ML_MAX_PARTITIONS must be 4 to start all surveillance lanes together.")
+        for partition, cfg in req.partitions.items():
+            if not cfg.video:
+                raise ValueError(f"Lane {partition} requires a video.")
+            video_path = (VIDEOS_DIR / cfg.video).resolve()
+            model_path = (MODELS_DIR / cfg.model).resolve()
+            if not video_path.is_relative_to(VIDEOS_DIR.resolve()) or not video_path.is_file():
+                raise ValueError(f"Lane {partition} video not found: {cfg.video}")
+            if not model_path.is_relative_to(MODELS_DIR.resolve()) or not model_path.is_file():
+                raise ValueError(f"Lane {partition} model not found: {cfg.model}")
+            if partition not in SCRIPT_BY_PARTITION:
+                raise ValueError(f"Unsupported lane partition: {partition}")
+
+    def _wait_for_all_streams(
+        self,
+        batch_id: int,
+        cancel: threading.Event,
+    ) -> None:
+        deadline = time.monotonic() + STREAM_READY_TIMEOUT_SEC
+        while time.monotonic() < deadline:
+            if cancel.is_set():
+                return
+            with self._lock:
+                if batch_id != self._batch_id:
+                    return
+                runtimes = {lane: self._partition_runtime.get(lane) for lane in range(1, 5)}
+                errors = dict(self._partition_errors)
+            for lane, runtime in runtimes.items():
+                if lane in errors:
+                    raise RuntimeError(f"Lane {lane} failed: {errors[lane]}")
+                if runtime is None:
+                    raise RuntimeError(f"Lane {lane} did not start.")
+                if runtime.detector.poll() is not None:
+                    code = runtime.detector.returncode
+                    raise RuntimeError(f"Lane {lane} process exited before its HLS stream became ready (code {code}).")
+            ready_lanes = [lane for lane in range(1, 5) if self._stream_is_ready(lane)]
+            if len(ready_lanes) == 4:
+                try:
+                    traffic_snapshot = read_traffic_data()
+                except Exception:
+                    traffic_snapshot = {}
+                model_ready = [bool(traffic_snapshot.get(f"M{lane}", False)) for lane in range(1, 5)]
+                if all(model_ready):
+                    return
+            time.sleep(0.25)
+
+        missing_streams = [str(lane) for lane in range(1, 5) if not self._stream_is_ready(lane)]
+        try:
+            traffic_snapshot = read_traffic_data()
+        except Exception:
+            traffic_snapshot = {}
+        missing_models = [str(lane) for lane in range(1, 5) if not traffic_snapshot.get(f"M{lane}", False)]
+        details = []
+        if missing_streams:
+            details.append(f"HLS stream(s) lane {', '.join(missing_streams)}")
+        if missing_models:
+            details.append(f"YOLO inference lane(s) {', '.join(missing_models)}")
+        raise TimeoutError(
+            f"Timed out waiting for ready {' and '.join(details) or 'lane pipelines'}."
+        )
+
+    def _fail_batch(self, batch_id: int, message: str) -> None:
         with self._lock:
-            if self._signal_process:
-                self._stop_process(self._signal_process)
-                self._signal_process = None
-            self._batch_started_at = None
+            if batch_id != self._batch_id:
+                return
+            cancel = self._batch_cancel
+            if cancel and cancel.is_set():
+                return
+            signal_process = self._signal_process
+            self._signal_process = None
+        if signal_process:
+            self._stop_process(signal_process)
+        for partition in range(1, 5):
+            self.stop_partition(partition)
+        try:
+            self._set_safe_signal_state()
+        except Exception as exc:
+            print(f"[simulation] unable to set all-red state after startup failure: {exc}", flush=True)
+        with self._lock:
+            if batch_id != self._batch_id or (cancel and cancel.is_set()):
+                return
+            self._batch_error = message
             self._run_in_progress = False
-            self._partition_errors.clear()
-        self._stop_event.set()
+            for partition in range(1, 5):
+                self._partition_errors.setdefault(partition, message)
+
+    def _start_batch_worker(
+        self,
+        req: RunRequest,
+        batch_id: int,
+        batch_started_at: float,
+        cancel: threading.Event,
+    ) -> None:
+        with self._batch_worker_lock:
+            if cancel.is_set():
+                return
+            with self._lock:
+                if batch_id != self._batch_id:
+                    return
+            self._run_batch_worker(req, batch_id, batch_started_at, cancel)
+
+    def _run_batch_worker(
+        self,
+        req: RunRequest,
+        batch_id: int,
+        batch_started_at: float,
+        cancel: threading.Event,
+    ) -> None:
+        try:
+            items = sorted(req.partitions.items(), key=lambda item: item[0])
+            for idx, (partition, cfg) in enumerate(items):
+                if cancel.is_set():
+                    return
+                while self.running_partition_count() >= ML_MAX_PARTITIONS:
+                    if cancel.wait(0.1):
+                        return
+                self.run_partition(partition, cfg, started_at=batch_started_at)
+                if cancel.is_set():
+                    self.stop_partition(partition)
+                    return
+                if idx < len(items) - 1 and ML_PARTITION_STAGGER_SEC > 0:
+                    if cancel.wait(ML_PARTITION_STAGGER_SEC):
+                        return
+
+            self._wait_for_all_streams(batch_id, cancel)
+            if cancel.is_set():
+                return
+
+            # Start signals only after all four HLS segments exist and each lane has
+            # published at least one fresh YOLO inference for this batch.
+            self.ensure_signal_simulation(started_at=time.time())
+            if not self.signal_simulation_running():
+                raise RuntimeError("Traffic signal controller exited during startup.")
+
+            with self._lock:
+                if batch_id == self._batch_id and not cancel.is_set():
+                    self._run_in_progress = False
+                    self._batch_error = None
+        except Exception as exc:
+            if not cancel.is_set():
+                message = str(exc)
+                print(f"[simulation] batch startup failed: {message}", flush=True)
+                self._fail_batch(batch_id, message)
 
     def start_simulation_batch(self, req: RunRequest) -> float:
-        """Start traffic signal simulation and all partitions together (non-blocking caller)."""
-        batch_started_at = time.time()
-        with self._lock:
-            self._batch_started_at = batch_started_at
-            self._run_in_progress = True
-            self._partition_errors.clear()
-
-        for partition in range(1, 5):
-            self._clear_partition_stream(partition)
-
-        self.ensure_signal_simulation(started_at=batch_started_at)
-
-        items = sorted(req.partitions.items(), key=lambda x: x[0])
-
-        def _start_all_partitions() -> None:
-            for idx, (partition, cfg) in enumerate(items):
-                while True:
-                    if self.running_partition_count() < ML_MAX_PARTITIONS:
-                        break
-                    time.sleep(0.1)
-                try:
-                    self.run_partition(partition, cfg, started_at=batch_started_at)
-                except Exception as exc:
-                    msg = str(exc)
-                    with self._lock:
-                        self._partition_errors[partition] = msg
-                    print(f"[partition {partition}] failed to start: {msg}", flush=True)
-                if idx < len(items) - 1 and ML_PARTITION_STAGGER_SEC > 0:
-                    time.sleep(ML_PARTITION_STAGGER_SEC)
+        """Start four lane pipelines, then start signals after all four HLS streams are ready."""
+        self._validate_batch(req)
+        with self._batch_start_lock:
             with self._lock:
-                self._run_in_progress = False
+                active = self._run_in_progress or bool(
+                    self._signal_process and self._signal_process.poll() is None
+                ) or any(
+                    runtime.detector.poll() is None
+                    for runtime in self._partition_runtime.values()
+                )
+                if active:
+                    raise RuntimeError("A surveillance simulation is already running or starting.")
 
-        threading.Thread(
-            target=_start_all_partitions,
-            daemon=True,
-            name="simulation-batch-start",
-        ).start()
-        return batch_started_at
+            batch_started_at = time.time()
+            cancel = threading.Event()
+            with self._lock:
+                self._batch_id += 1
+                batch_id = self._batch_id
+                self._batch_started_at = batch_started_at
+                self._batch_error = None
+                self._partition_errors.clear()
+                self._run_in_progress = True
+                self._batch_cancel = cancel
+
+            try:
+                for partition in range(1, 5):
+                    self._clear_partition_stream(partition)
+                self._reset_traffic_state()
+            except Exception:
+                with self._lock:
+                    if self._batch_id == batch_id:
+                        self._run_in_progress = False
+                        self._batch_error = "Unable to reset traffic state before starting the four lanes."
+                raise
+
+            threading.Thread(
+                target=self._start_batch_worker,
+                args=(req, batch_id, batch_started_at, cancel),
+                daemon=True,
+                name=f"simulation-batch-start-{batch_id}",
+            ).start()
+            return batch_started_at
 
 
 manager = ProcessManager()
@@ -384,21 +665,27 @@ STREAMS_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/streams", StaticFiles(directory=str(STREAMS_DIR)), name="streams")
 app.mount("/video-files", StaticFiles(directory=str(VIDEOS_DIR)), name="video-files")
 
-redis_client = redis.from_url(REDIS_URL, decode_responses=True) if (redis and REDIS_URL) else None
+redis_sync_client = (
+    redis_sync.Redis.from_url(REDIS_URL, decode_responses=True)
+    if (redis_sync and REDIS_URL)
+    else None
+)
+redis_async_client = (
+    redis_async.from_url(REDIS_URL, decode_responses=True)
+    if (redis_async and REDIS_URL)
+    else None
+)
 
 
 def publish_stats(stats: Dict[str, Any]) -> None:
-    if not redis_client:
+    if not redis_sync_client:
         return
-
-    async def _publish() -> None:
-        await redis_client.set("simulation:latest_stats", json.dumps(stats))
-        await redis_client.publish(STATS_CHANNEL, json.dumps(stats))
-
     try:
-        asyncio.run(_publish())
-    except RuntimeError:
-        pass
+        payload = json.dumps(stats)
+        redis_sync_client.set("simulation:latest_stats", payload)
+        redis_sync_client.publish(STATS_CHANNEL, payload)
+    except Exception as exc:
+        print(f"[traffic-state] Redis publish failed: {exc}", flush=True)
 
 
 def _normalize_status_response(raw: Dict[str, object]) -> Dict[str, object]:
@@ -418,6 +705,14 @@ def health() -> Dict[str, str]:
     return {"status": "ok"}
 
 
+@app.get("/traffic/state")
+def traffic_state() -> Dict[str, Any]:
+    try:
+        return read_traffic_data()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail="Traffic state is unavailable.") from exc
+
+
 @app.get("/videos")
 def videos() -> Dict[str, list]:
     all_videos = sorted([p.name for p in VIDEOS_DIR.glob("*") if p.suffix.lower() in {".mp4", ".mov", ".mkv", ".avi"}])
@@ -426,7 +721,12 @@ def videos() -> Dict[str, list]:
 
 @app.post("/simulation/run")
 def run_simulation(req: RunRequest) -> Dict[str, object]:
-    batch_started_at = manager.start_simulation_batch(req)
+    try:
+        batch_started_at = manager.start_simulation_batch(req)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     status = manager.status()
     return {
         "ok": True,
@@ -434,6 +734,7 @@ def run_simulation(req: RunRequest) -> Dict[str, object]:
         "batchStartedAt": batch_started_at,
         "status": status["partitions"],
         "signalSimulationRunning": status["signalSimulationRunning"],
+        "error": status["error"],
     }
 
 
@@ -465,6 +766,7 @@ def simulation_status() -> Dict[str, object]:
         "signalSimulationRunning": status["signalSimulationRunning"],
         "batchStartedAt": status["batchStartedAt"],
         "starting": status["starting"],
+        "error": status["error"],
     }
 
 
@@ -473,8 +775,8 @@ async def analytics_socket(websocket: WebSocket) -> None:
     await websocket.accept()
     pubsub = None
     try:
-        if redis_client:
-            pubsub = redis_client.pubsub()
+        if redis_async_client:
+            pubsub = redis_async_client.pubsub()
             await pubsub.subscribe(STATS_CHANNEL)
         while True:
             if pubsub:
