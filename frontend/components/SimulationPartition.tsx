@@ -130,10 +130,6 @@ export default function SimulationPartition({
     setIsPlaying(false)
     setVideoError(false)
     setStreamLoading(false)
-    void video.play().catch(() => {
-      // Muted previews usually autoplay; keep the play overlay usable when a
-      // browser or user setting blocks it.
-    })
   }, [simulationRunning, selectedVideo])
 
   // Live mode: wait for HLS manifest, then autoplay (no extra click)
@@ -296,11 +292,15 @@ export default function SimulationPartition({
 
   const selectValue = activeVideoFile
   const videoFrameSize = expanded
-    ? 'max-w-none aspect-video min-h-[300px] max-h-[72vh]'
+    ? 'max-w-none h-[clamp(320px,68vh,760px)]'
     : 'max-w-[500px] h-[300px]'
+  const partitionSize = expanded ? 'min-h-[calc(100vh-190px)]' : 'h-full'
+  const partitionContentLayout = expanded
+    ? 'flex min-h-[calc(100vh-280px)] flex-col gap-4'
+    : 'flex flex-1 flex-col gap-4 lg:flex-row'
 
   return (
-    <div className="bg-[#131314] border-r border-b border-[#3c4043] p-3 h-full flex flex-col gap-2">
+    <div className={`bg-[#131314] border-r border-b border-[#3c4043] p-3 ${partitionSize} flex flex-col gap-2`}>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-3 min-w-0">
           <h2 className="text-sm font-medium text-[#202124] dark:text-[#e8eaed]">
@@ -384,13 +384,13 @@ export default function SimulationPartition({
         </div>
       </div>
 
-      <div className="flex flex-col lg:flex-row gap-4 flex-1">
+      <div className={partitionContentLayout}>
         <div className={`relative w-full ${videoFrameSize} shrink-0 mx-auto lg:mx-0 rounded-lg overflow-hidden bg-[#111827] border border-[#dadce0] dark:border-[#3c4043]`}>
           <video
             ref={videoRef}
-            className="w-full h-full object-cover"
+            className={`w-full h-full ${expanded ? 'object-contain' : 'object-cover'}`}
             playsInline
-            autoPlay
+            autoPlay={showLiveStream}
             loop={!showLiveStream}
             preload="metadata"
             muted

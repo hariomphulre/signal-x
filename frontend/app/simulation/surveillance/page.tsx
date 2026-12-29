@@ -532,17 +532,17 @@ export default function SimulationPage() {
         </div>
         <div className="flex w-full justify-end gap-1 sm:w-auto">
           <div className="flex w-full flex-wrap items-center justify-end gap-1 sm:w-auto">
-            <div className="relative" ref={cameraMenuRef}>
+            <div className="group relative mr-3 flex items-center justify-center gap-1 rounded-sm px-2 transition-all hover:bg-[#202124]" ref={cameraMenuRef}>
               <button
                 type="button"
                 aria-haspopup="menu"
                 aria-expanded={cameraMenuOpen}
                 onClick={() => setCameraMenuOpen((open) => !open)}
-                className="inline-flex items-center gap-2 rounded-md border border-[#3c4043] bg-[#1b1c1e] px-3 py-1.5 text-sm font-medium text-[#bdc1c6] transition-colors hover:border-[#5f6368] hover:bg-[#202124] hover:text-[#e8eaed] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8ab4f8]"
+                className="inline-flex items-center gap-1 py-1 font-medium text-[#669DF6] shadow-lg transition-all hover:text-[#AECBFA] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#8ab4f8] disabled:cursor-not-allowed"
               >
-                <FiPlus className="h-4 w-4 text-[#8ab4f8]" />
+                <FiPlus className="h-5 w-5" />
                 <span>Add Camera</span>
-                <FiChevronDown className={`h-4 w-4 text-[#9aa0a6] transition-transform ${cameraMenuOpen ? 'rotate-180' : ''}`} />
+                <FiChevronDown className={`h-4 w-4 transition-transform ${cameraMenuOpen ? 'rotate-180' : ''}`} />
               </button>
 
               {cameraMenuOpen && (
