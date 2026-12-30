@@ -9,6 +9,13 @@ export function isValidLatLng(value: unknown): value is LatLng {
   return Array.isArray(value) && value.length === 2 && isValidCoordinate(value[0], value[1]);
 }
 
+export function isValidLatLngBounds(value: unknown): value is [LatLng, LatLng] {
+  if (!Array.isArray(value) || value.length !== 2 || !isValidLatLng(value[0]) || !isValidLatLng(value[1])) {
+    return false;
+  }
+  return value[0][0] <= value[1][0] && value[0][1] <= value[1][1];
+}
+
 export function isValidSquareLocation(value: unknown): value is SquareLocation {
   if (!value || typeof value !== 'object') return false;
   const square = value as Partial<SquareLocation>;

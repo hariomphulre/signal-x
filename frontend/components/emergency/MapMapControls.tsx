@@ -4,16 +4,19 @@ import { useMap } from 'react-leaflet'
 import { FiCrosshair, FiMinus, FiPlus } from 'react-icons/fi'
 import { useSimulationStore } from '@/store/simulationStore'
 import { pointToLeaflet } from '@/map/leafletCoords'
+import { isValidCoordinate } from '@/lib/geoCoordinates'
+import { useLeafletContainerSize } from '@/map/useLeafletContainerSize'
 
 export default function MapMapControls() {
   const map = useMap()
+  const hasSize = useLeafletContainerSize(map)
   const follow = useSimulationStore((s) => s.followVehicle)
   const setFollow = useSimulationStore((s) => s.setFollowVehicle)
   const setMapUserPanned = useSimulationStore((s) => s.setMapUserPanned)
   const vehicle = useSimulationStore((s) => s.state?.vehicles[0])
 
   const recenter = () => {
-    if (vehicle?.active) {
+    if (hasSize && vehicle?.active && isValidCoordinate(vehicle.lat, vehicle.lng)) {
       map.flyTo(pointToLeaflet(vehicle.lng, vehicle.lat), 15, { duration: 0.8 })
     }
     setMapUserPanned(false)

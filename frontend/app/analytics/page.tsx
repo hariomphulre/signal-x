@@ -349,7 +349,7 @@ export default function Analytics() {
   }, [signalCode]);
 
   const handleSurveillanceUpdate = useCallback(() => {
-    void fetchAnalytics('initial');
+    return fetchAnalytics('initial');
   }, [fetchAnalytics]);
 
   useSurveillanceRealtime(handleSurveillanceUpdate, signalCode);
@@ -784,7 +784,7 @@ export default function Analytics() {
                 </div>
                 <div className="flex items-center h-full">
                   <div className="w-20 h-20 relative  flex items-center justify-center cursor-crosshair">
-                    <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
                       <PieChart>
                         <Pie 
                           data={peakTrafficData} 
@@ -829,8 +829,8 @@ export default function Analytics() {
                   <span className={`text-2xl font-mono flex items-center gap-0.5 ${isGrowthPositive ? 'text-[#f28b82]' : 'text-[#81c995]'}`}>
                     {isGrowthPositive ? '↑' : '↓'} {Math.abs(growthRate)}%
                   </span>
-                  <div className="flex-1 h-10 w-full pr-1">
-                    <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
+                  <div className="flex-1 h-10 w-full min-w-0 pr-1">
+                    <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
                       <LineChart data={sparklineData}>
                         <YAxis domain={['dataMin - 5', 'dataMax + 5']} hide />
                         <Tooltip 
@@ -975,8 +975,8 @@ export default function Analytics() {
                         </button>
                       </div>
                     </div>
-                    <div className={`flex-1 w-full ${isFullscreen ? 'min-h-[75vh]' : 'min-h-[280px]'}`}>
-                      <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
+                    <div className={`flex-1 w-full min-w-0 ${isFullscreen ? 'min-h-[75vh]' : 'min-h-[280px]'}`}>
+                      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
                         <LineChart data={data} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
                           <CartesianGrid vertical={false} stroke="#2d3748" strokeWidth={1} />
                           <XAxis
@@ -1083,8 +1083,8 @@ export default function Analytics() {
                     </div>
                     
                     {/* Chart Canvas Area */}
-                    <div className={`w-full ${isFullscreen ? "h-[75vh]" : "h-[270px]"}`}>
-                      <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
+                    <div className={`w-full min-w-0 ${isFullscreen ? "h-[75vh]" : "h-[270px]"}`}>
+                      <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
                         <LineChart
                           data={data}
                           margin={{ top: 5, right: 20, left: 0, bottom: 5 }}

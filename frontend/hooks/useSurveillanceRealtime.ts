@@ -15,7 +15,7 @@ function isObservation(value: unknown): value is SurveillanceObservation {
 }
 
 export function useSurveillanceRealtime(
-  onObservation?: (event: SurveillanceObservation) => void,
+  onObservation?: (event: SurveillanceObservation) => void | Promise<void>,
   signalCode?: string,
 ) {
   const [lanes, setLanes] = useState<SurveillanceLanes>({});
@@ -32,6 +32,7 @@ export function useSurveillanceRealtime(
     let fallbackTimer: number | undefined;
     let fallbackInterval: number | undefined;
     let callbackEvent: SurveillanceObservation | null = null;
+    let callbackInProgress = false;
     let socket: WebSocket | null = null;
     let attempt = 0;
     let pollInProgress = false;
@@ -45,6 +46,28 @@ export function useSurveillanceRealtime(
         if (oldest) seenEventIds.delete(oldest);
       }
       return true;
+    };
+
+    const scheduleCallback = () => {
+      if (stopped || callbackTimer !== undefined || callbackInProgress || !callbackEvent) return;
+      callbackTimer = window.setTimeout(async () => {
+        callbackTimer = undefined;
+        const event = callbackEvent;
+        callbackEvent = null;
+        if (stopped || !event) return;
+
+        callbackInProgress = true;
+        try {
+          await callbackRef.current?.(event);
+        } catch (error) {
+          console.error('Surveillance realtime refresh failed:', error);
+        } finally {
+          callbackInProgress = false;
+          // Coalesce events that arrived while the previous API refresh ran.
+          // This prevents slow production reads from invalidating each other.
+          if (!stopped && callbackEvent) scheduleCallback();
+        }
+      }, 0);
     };
 
     const receiveObservation = (value: unknown) => {
@@ -61,12 +84,7 @@ export function useSurveillanceRealtime(
 
       if (!rememberEvent(observation.eventId)) return;
       callbackEvent = observation;
-      if (callbackTimer === undefined) {
-        callbackTimer = window.setTimeout(() => {
-          callbackTimer = undefined;
-          if (!stopped && callbackEvent) callbackRef.current?.(callbackEvent);
-        }, 1200);
-      }
+      scheduleCallback();
     };
 
     const pollRecentObservations = async () => {
@@ -76,7 +94,7 @@ export function useSurveillanceRealtime(
       pollInProgress = true;
       try {
         const selectedSignal = signalCodeRef.current;
-        const query = new URLSearchParams({ limit: '50' });
+        const query = new URLSearchParams({ limit: '100' });
         if (selectedSignal) query.set('signalCode', selectedSignal);
         const response = await fetch(`/api/surveillance/observations?${query.toString()}`, {
           headers: { 'X-Session-Id': session.sessionId },
@@ -97,7 +115,7 @@ export function useSurveillanceRealtime(
       }
     };
 
-    const startObservationPolling = (intervalMs = 5000) => {
+    const startObservationPolling = (intervalMs = 3000) => {
       if (stopped || fallbackInterval !== undefined) return;
       void pollRecentObservations();
       fallbackInterval = window.setInterval(() => void pollRecentObservations(), intervalMs);
@@ -109,6 +127,11 @@ export function useSurveillanceRealtime(
       if (fallbackInterval !== undefined) window.clearInterval(fallbackInterval);
       fallbackInterval = undefined;
     };
+
+    const reconcileWhenVisible = () => {
+      if (document.visibilityState === 'visible') void pollRecentObservations();
+    };
+    document.addEventListener('visibilitychange', reconcileWhenVisible);
 
     const scheduleRetry = () => {
       if (stopped || retryTimer !== undefined) return;
@@ -147,9 +170,9 @@ export function useSurveillanceRealtime(
           if (stopped) return;
           attempt = 0;
           stopFallbackPolling();
-          // Reconcile periodically as well as consuming WebSocket events. Redis
-          // pub/sub is transient, while the database-backed endpoint is durable.
-          startObservationPolling(15_000);
+          // Redis Pub/Sub is transient; reconcile against durable PostgreSQL
+          // data while connected so other devices recover missed messages.
+          startObservationPolling(3000);
           setConnected(true);
         };
         socket.onmessage = (message) => {
@@ -191,6 +214,7 @@ export function useSurveillanceRealtime(
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
       if (callbackTimer !== undefined) window.clearTimeout(callbackTimer);
       stopFallbackPolling();
+      document.removeEventListener('visibilitychange', reconcileWhenVisible);
       socket?.close();
     };
   }, []);

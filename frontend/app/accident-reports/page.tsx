@@ -67,7 +67,7 @@ export default function AccidentReports() {
   }, [page, severityFilter, signalCode]);
 
   const handleSurveillanceUpdate = useCallback(() => {
-    void fetchData();
+    return fetchData();
   }, [fetchData]);
 
   useSurveillanceRealtime(handleSurveillanceUpdate, signalCode);

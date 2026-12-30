@@ -187,11 +187,11 @@ export default function AnalyticsPieChartPanel<T extends { count: number }>({
           durationPickerDisabled={durationPickerDisabled}
         />
       </div>
-      <div className={`flex-cols gap-4 ${isFullscreen ? 'flex-1' : ''}`}>
+      <div className={`flex-cols w-full min-w-0 gap-4 ${isFullscreen ? 'flex-1' : ''}`}>
         <ResponsiveContainer
           width="100%"
           height={isFullscreen ? '100%' : 300}
-          minWidth={1}
+          minWidth={0}
           minHeight={1}
           initialDimension={{ width: 1, height: 1 }}
         >

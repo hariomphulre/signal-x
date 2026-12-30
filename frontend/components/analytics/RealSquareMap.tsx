@@ -14,15 +14,19 @@ import {
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import type { SquareLocation } from '@/map/squareLocations';
+import { isValidSquareLocation } from '@/lib/geoCoordinates';
+import { useLeafletContainerSize } from '@/map/useLeafletContainerSize';
 
 
 const SQUARE_ZOOM = 18;
 
 function MapFocus({ lat, lng }: { lat: number; lng: number }) {
   const map = useMap();
+  const hasSize = useLeafletContainerSize(map);
   useEffect(() => {
+    if (!hasSize) return;
     map.flyTo([lat, lng], SQUARE_ZOOM, { duration: 1.2 });
-  }, [lat, lng, map]);
+  }, [lat, lng, map, hasSize]);
   return null;
 }
 
@@ -76,6 +80,10 @@ interface RealSquareMapProps {
 }
 
 export default function RealSquareMap({ square }: RealSquareMapProps) {
+  if (!isValidSquareLocation(square)) {
+    return <div className="h-full w-full bg-[#0a0f14]" role="status">Map coordinates unavailable.</div>;
+  }
+
   return (
     <>
       <style>{`

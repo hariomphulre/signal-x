@@ -18,6 +18,7 @@ import type { SquareLocation } from '@/map/squareLocations';
 import { getHeaderWayVehicleCount } from '@/lib/analyticsTrafficData';
 import { trafficVehicleCountColor } from '@/utils/mapColors';
 import { isValidCoordinate } from '@/lib/geoCoordinates';
+import { useLeafletContainerSize } from '@/map/useLeafletContainerSize';
 
 const SQUARE_ZOOM = 18;
 
@@ -31,10 +32,11 @@ function MapFocus({
   enabled: boolean;
 }) {
   const map = useMap();
+  const hasSize = useLeafletContainerSize(map);
   useEffect(() => {
-    if (!enabled || !isValidCoordinate(lat, lng)) return;
+    if (!hasSize || !enabled || !isValidCoordinate(lat, lng)) return;
     map.flyTo([lat, lng], SQUARE_ZOOM, { duration: 1.2 });
-  }, [lat, lng, map, enabled]);
+  }, [lat, lng, map, enabled, hasSize]);
   return null;
 }
 

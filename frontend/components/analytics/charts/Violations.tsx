@@ -267,8 +267,8 @@ export default function Violations({
         <span className={`text-xs font-medium mb-1 ${isActive ? 'text-[#63b3ed]' : 'text-gray-400'}`}>
           {title}
         </span>
-        <div className="flex-1 w-full pointer-events-none">
-          <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
+        <div className="flex-1 w-full min-w-0 pointer-events-none">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
             <LineChart data={chartData}>
               {lines.map((metric) => (
                 <Line
@@ -297,8 +297,8 @@ export default function Violations({
   }) => (
     <div className="flex flex-col pt-2 pr-4 pl-2 pb-1 bg-[#131314] border border-[#3c4043] rounded-lg relative transition-colors">
       <h3 className="text-sm pl-2 font-medium text-gray-200 mb-3">{title}</h3>
-      <div className="flex-1 w-full min-h-[150px]">
-        <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
+      <div className="flex-1 w-full min-w-0 min-h-[150px]">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
           <LineChart data={chartData} margin={{ top: 5, right: 10, left: -20, bottom: 0 }}>
             <CartesianGrid vertical={false} stroke="#2d3748" strokeWidth={1} />
             <XAxis
@@ -461,8 +461,8 @@ export default function Violations({
                 {VIEW_TITLES[activeView]}
               </h3>
 
-              <div className="flex-1 w-full min-h-[280px]">
-                <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
+              <div className="flex-1 w-full min-w-0 min-h-[280px]">
+                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
                   <LineChart data={chartData} margin={{ top: 5, right: 20, left: 0, bottom: 5 }}>
                     <CartesianGrid vertical={false} stroke="#2d3748" strokeWidth={1} />
                     <XAxis

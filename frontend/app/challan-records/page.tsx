@@ -232,7 +232,7 @@ export default function ChallanRecords() {
   };
 
   const handleSurveillanceUpdate = useCallback(() => {
-    void fetchChallanData('realtime');
+    return fetchChallanData('realtime');
   }, [fetchChallanData]);
 
   useSurveillanceRealtime(handleSurveillanceUpdate, locationSignalCode);

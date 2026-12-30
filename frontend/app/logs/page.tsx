@@ -182,7 +182,7 @@ export default function Logs() {
   );
 
   const handleSurveillanceUpdate = useCallback(() => {
-    void fetchLogs('realtime');
+    return fetchLogs('realtime');
   }, [fetchLogs]);
 
   useSurveillanceRealtime(handleSurveillanceUpdate, signalCode);

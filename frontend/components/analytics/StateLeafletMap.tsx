@@ -2,7 +2,7 @@
 
 import MapBasemap from '@/map/MapBasemap';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { MapContainer, CircleMarker, Polyline, Marker, GeoJSON, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
@@ -10,6 +10,8 @@ import { FiMinus, FiPlus } from 'react-icons/fi';
 import type { SquareWay } from '@/map/squareLocations';
 import { WAY_PALETTE } from '@/lib/intersectionAnalysis';
 import savedIntersectionsData from '@/data/saved-intersections.json'; 
+import { isValidCoordinate, isValidLatLng, isValidLatLngBounds } from '@/lib/geoCoordinates';
+import { useLeafletContainerSize } from '@/map/useLeafletContainerSize';
 
 const RADIUS_LIMIT_METERS = 70; 
 
@@ -148,6 +150,7 @@ function processOsmWay(centerLat: number, centerLng: number, wayCoords: [number,
 // 🔥 UPDATED STATE BOUNDARY HIGHLIGHTER 🔥
 const MapBoundsUpdater = ({ currentState, signals }: { currentState: string, signals: any[] }) => {
   const map = useMap();
+  const hasSize = useLeafletContainerSize(map);
   const [geoJsonData, setGeoJsonData] = useState<any>(null);
 
   const [boundaryBounds, setBoundaryBounds] = useState<[[number, number], [number, number]] | null>(null);
@@ -167,7 +170,8 @@ const MapBoundsUpdater = ({ currentState, signals }: { currentState: string, sig
         if (boundary) setGeoJsonData(boundary.geojson);
         const bbox = data[0].boundingbox?.map(Number);
         if (bbox?.length === 4 && bbox.every(Number.isFinite)) {
-          setBoundaryBounds([[bbox[0], bbox[2]], [bbox[1], bbox[3]]]);
+          const bounds: [[number, number], [number, number]] = [[bbox[0], bbox[2]], [bbox[1], bbox[3]]];
+          if (isValidLatLngBounds(bounds)) setBoundaryBounds(bounds);
         }
       } catch (err) {
         if (!controller.signal.aborted) console.error('Failed to geocode boundary:', err);
@@ -177,12 +181,13 @@ const MapBoundsUpdater = ({ currentState, signals }: { currentState: string, sig
   }, [currentState]);
 
   useEffect(() => {
+    if (!hasSize) return;
     if (signals.length > 0) {
       map.flyToBounds(L.latLngBounds(signals.map(s => [s.lat, s.lng])), { padding: [100, 100], maxZoom: 12, duration: 1.5 });
     } else if (boundaryBounds) {
       map.flyToBounds(boundaryBounds, { padding: [50, 50], maxZoom: 10, duration: 1.5 });
     }
-  }, [signals, boundaryBounds, map]);
+  }, [signals, boundaryBounds, map, hasSize]);
 
   if (!geoJsonData) return null;
 
@@ -209,6 +214,12 @@ export interface StateLeafletMapProps {
 }
 
 export default function StateLeafletMap({ signals, currentState, onSquareClick }: StateLeafletMapProps) {
+  const validSignals = useMemo(
+    () => Array.isArray(signals)
+      ? signals.filter((signal) => isValidCoordinate(signal?.lat, signal?.lng) && typeof signal?.id === 'string')
+      : [],
+    [signals],
+  );
   const [waysData, setWaysData] = useState<Record<string, SquareWay[]>>({});
   const [loadingSquares, setLoadingSquares] = useState(0);
   const [isBlocked, setIsBlocked] = useState(false);
@@ -217,7 +228,7 @@ export default function StateLeafletMap({ signals, currentState, onSquareClick }
   const defaultCenter: [number, number] = [20.5937, 78.9629]; 
 
   useEffect(() => {
-    if (!signals || signals.length === 0) return;
+    if (validSignals.length === 0) return;
     let isMounted = true;
     const controller = new AbortController();
     setIsBlocked(false);
@@ -239,7 +250,13 @@ export default function StateLeafletMap({ signals, currentState, onSquareClick }
         
         if (!res.ok) throw new Error(`HTTP Error: ${res.status}`);
         const data = await res.json();
-        const rawOsmWays = data.elements.map((el: any) => el.geometry.map((g: any) => [g.lat, g.lon] as [number, number]));
+        const rawOsmWays = (Array.isArray(data?.elements) ? data.elements : [])
+          .flatMap((element: any) => Array.isArray(element?.geometry)
+            ? [element.geometry
+                .map((point: any) => [point?.lat, point?.lon])
+                .filter(isValidLatLng) as [number, number][]]
+            : [])
+          .filter((coordinates: [number, number][]) => coordinates.length >= 2);
 
         for (const signal of batchSignals) {
           const signalWays: SquareWay[] = [];
@@ -278,15 +295,18 @@ export default function StateLeafletMap({ signals, currentState, onSquareClick }
       const newWays: Record<string, SquareWay[]> = {};
       const missingSignals: any[] = [];
 
-      signals.forEach((signal) => {
+      validSignals.forEach((signal) => {
         const jsonSavedSquare = savedIntersections[signal.id];
 
-        if (jsonSavedSquare && jsonSavedSquare.ways && jsonSavedSquare.ways.length > 0) {
-          const formattedWays = jsonSavedSquare.ways.map((w: any) => ({
+        if (jsonSavedSquare && Array.isArray(jsonSavedSquare.ways) && jsonSavedSquare.ways.length > 0) {
+          const formattedWays = jsonSavedSquare.ways
+            .filter((way: any) => Array.isArray(way?.coordinates) && way.coordinates.length >= 2 && way.coordinates.every(isValidLatLng))
+            .map((w: any) => ({
             ...w,
-            labelPosition: w.labelPosition || w.coordinates[w.coordinates.length - 1]
+            labelPosition: isValidLatLng(w.labelPosition) ? w.labelPosition : w.coordinates[w.coordinates.length - 1]
           }));
-          newWays[signal.id] = formattedWays;
+          if (formattedWays.length > 0) newWays[signal.id] = formattedWays;
+          else missingSignals.push(signal);
         } else {
           missingSignals.push(signal);
         }
@@ -328,7 +348,7 @@ export default function StateLeafletMap({ signals, currentState, onSquareClick }
 
     void processQueue().finally(() => { if (isMounted) setLoadingSquares(0); });
     return () => { isMounted = false; controller.abort(); };
-  }, [signals]);
+  }, [validSignals]);
 
   return (
     <div className="relative w-full h-full">
@@ -366,12 +386,12 @@ export default function StateLeafletMap({ signals, currentState, onSquareClick }
         
         <ZoomListener onZoomChange={setCurrentZoom} />
         
-        <MapBoundsUpdater currentState={currentState} signals={signals} />
+        <MapBoundsUpdater currentState={currentState} signals={validSignals} />
         <SquareMapZoomControls />
 
         <MapBasemap />
 
-        {signals.map((signal) => {
+        {validSignals.map((signal) => {
           const squareWays = waysData[signal.id] || [];
 
           return (

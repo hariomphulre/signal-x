@@ -7,6 +7,7 @@ import { MapContainer, Marker, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { isValidCoordinate } from '@/lib/geoCoordinates';
+import { useLeafletContainerSize } from '@/map/useLeafletContainerSize';
 
 // --- Custom HTML Map Pins ---
 const createCustomIcon = (isSelected: boolean, id: string) => {
@@ -30,9 +31,10 @@ const createCustomIcon = (isSelected: boolean, id: string) => {
 // --- Map Auto-Zoom Controller ---
 function MapController({ signals, pathSegments }: { signals: any[], pathSegments: string[] }) {
   const map = useMap();
+  const hasSize = useLeafletContainerSize(map);
 
   useEffect(() => {
-    if (!Array.isArray(signals) || signals.length === 0) return;
+    if (!hasSize || !Array.isArray(signals) || signals.length === 0) return;
 
     // Filter signals that match the CURRENT typed path
     const matchingSignals = signals.filter((sig) => {
@@ -51,7 +53,7 @@ function MapController({ signals, pathSegments }: { signals: any[], pathSegments
       const bounds = L.latLngBounds(matchingSignals.map(s => [s.lat, s.lng]));
       map.flyToBounds(bounds, { padding: [50, 50], duration: 1.5, maxZoom: 13 });
     }
-  }, [pathSegments, signals, map]);
+  }, [pathSegments, signals, map, hasSize]);
 
   return null;
 }
