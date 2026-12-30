@@ -9,11 +9,13 @@ import {
   getHourlyTraffic,
   getSpeedDistribution,
   getStats,
+  getTrafficState,
   type Violation,
   type VehicleType,
   type HourlyTraffic,
   type SpeedDistribution,
   type AnalyticsStats,
+  type TrafficState,
 } from '@/lib/api';
 import { FaCaretDown, FaSearch } from 'react-icons/fa';
 import { ChartDurationPicker } from '@/components/analytics/ChartDurationPicker';
@@ -49,45 +51,11 @@ import AnalyticsPieChartPanel from '@/components/analytics/AnalyticsPieChartPane
 import SquareLocationMap from '@/components/analytics/SquareLocationMap';
 import StateAnalytics from '@/components/analytics/dashboards/StateAnalytics';
 import { useSquareLocation } from '@/hooks/useSquareLocation';
-import { formatWayList, wayWaitMultiplier, wayQueueMultiplier, getAnalyticsWays } from '@/map/squareLocations';
-import { buildAnalyticsTrafficData } from '@/lib/analyticsTrafficData';
+import { formatWayList, getAnalyticsWays } from '@/map/squareLocations';
 import { toPng } from "html-to-image";
 import CityAnalytics from '@/components/analytics/dashboards/CityAnalytics';
 import NationalAnalytics from '@/components/analytics/dashboards/NationalAnalytics';
-import SurveillanceLiveSummary from '@/components/SurveillanceLiveSummary';
 import { useSurveillanceRealtime } from '@/hooks/useSurveillanceRealtime';
-// Generate high-resolution mock data (every 15 seconds)
-const generateDenseData = () => {
-  const data = [];
-  const startTime = new Date();
-  startTime.setHours(13, 45, 0, 0);
-
-  for (let i = 0; i <= 2700; i += 15) { 
-    const timeLabel = startTime.toLocaleTimeString("en-US", { 
-      hour: "numeric", 
-      minute: "2-digit", 
-      second: "2-digit" 
-    });
-
-    let p50 = 40 + Math.random() * 20;
-    let vehicles = 70 + Math.random() * 30;
-    let p95 = 90 + Math.random() * 30;
-    let p99 = 110 + Math.random() * 40;
-
-    if (i > 1750 && i < 2000) {
-      const spikeMultiplier = Math.random() * 10 + 2;
-      p50 *= (spikeMultiplier * 0.5);
-      vehicles *= (spikeMultiplier * 0.8);
-      p95 *= spikeMultiplier;
-      p99 *= (spikeMultiplier * 1.2);
-    }
-
-    data.push({ time: timeLabel, p50, vehicles, p95, p99 });
-    startTime.setSeconds(startTime.getSeconds() + 15);
-  }
-  return data;
-};
-
 const formatYAxis = (tickItem: number) => {
   if (tickItem === 0) return "0";
   return `${Math.round(tickItem)}`;
@@ -135,7 +103,7 @@ const EMERGENCY_METRICS = [
 ];
 const INCIDENTS_METRICS = [
   { key: 'p50', label: 'Fire', color: '#2b6cb0' },
-  { key: 'p95', label: 'Accident', color: '#ed6363' },
+  { key: 'p99', label: 'Accident', color: '#ed6363' },
 ];
 
 const DynamicMap = dynamic(() => import('@/components/RealMap'), { 
@@ -221,8 +189,6 @@ export default function Analytics() {
     handleDurationSelect(('headlineData' as any), 'Today');
   }, [handleDurationSelect]);
 
-  const [chartDataSeed, setChartDataSeed] = useState(0);
-  const data = useMemo(() => generateDenseData(), [chartDataSeed]);
   const cardRef = useRef<HTMLDivElement>(null);
   const hasInitiallyLoaded = useRef(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -254,7 +220,13 @@ export default function Analytics() {
 
   // 2. Export Data as CSV Handler
   const exportCSV = () => {
-    const headers = ["Timestamp", "p50_ms", "vehicles_ms", "p95_ms", "p99_ms"];
+    const headers = [
+      "Timestamp",
+      "Fire Brigade detections",
+      "Vehicle detections",
+      "Ambulance detections",
+      "Accident detections",
+    ];
     const csvContent = [
       headers.join(","),
       ...data.map(row => 
@@ -266,7 +238,7 @@ export default function Analytics() {
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.setAttribute("download", "span_update_catalog_data.csv");
+    link.setAttribute("download", "surveillance_analytics.csv");
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
@@ -299,6 +271,7 @@ export default function Analytics() {
   const [violationsData, setViolationsData] = useState<Violation[]>([]);
   const [vehicleTypeData, setVehicleTypeData] = useState<VehicleType[]>([]);
   const [hourlyTraffic, setHourlyTraffic] = useState<HourlyTraffic[]>([]);
+  const [liveTrafficState, setLiveTrafficState] = useState<TrafficState>({});
   const [speedDistribution, setSpeedDistribution] = useState<SpeedDistribution[]>([]);
   const [stats, setStats] = useState<AnalyticsStats>({
     totalVehicles: 0,
@@ -306,13 +279,14 @@ export default function Analytics() {
     helmetless: 0,
     tripling: 0,
     redLightCross: 0,
+    totalAccidents: 0,
+    activeAmbulances: 0,
   });
   const [initialLoading, setInitialLoading] = useState(true);
   const [sectionRefreshing, setSectionRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [usingDemoData, setUsingDemoData] = useState(false);
   const [contentRefreshKey, setContentRefreshKey] = useState(0);
-  const { lanes: surveillanceLanes, connected: surveillanceConnected } = useSurveillanceRealtime();
 
   const fetchAnalytics = useCallback(async (loadMode: 'initial' | 'section') => {
     if (loadMode === 'section') {
@@ -322,16 +296,22 @@ export default function Analytics() {
     setError(null);
     setUsingDemoData(false);
 
+    const hourlyTo = new Date();
+    hourlyTo.setMinutes(59, 59, 999);
+    const hourlyFrom = new Date(hourlyTo.getTime() - 7 * 24 * 60 * 60 * 1000);
+
     const results = await Promise.allSettled([
       getStats(),
       getViolations(),
       getVehicleTypes(),
-      getHourlyTraffic(),
+      getHourlyTraffic({ from: hourlyFrom.toISOString(), to: hourlyTo.toISOString() }),
       getSpeedDistribution(),
+      getTrafficState(),
     ]);
 
-    const failed = results.filter((r) => r.status === 'rejected');
-    if (failed.length === results.length) {
+    const analyticsResults = results.slice(0, 5);
+    const failed = analyticsResults.filter((r) => r.status === 'rejected');
+    if (failed.length === analyticsResults.length) {
       const reason = failed[0].status === 'rejected' ? failed[0].reason : null;
       setError(
         reason instanceof Error ? reason.message : 'Failed to fetch analytics',
@@ -346,6 +326,7 @@ export default function Analytics() {
     if (results[2].status === 'fulfilled') setVehicleTypeData(results[2].value);
     if (results[3].status === 'fulfilled') setHourlyTraffic(results[3].value);
     if (results[4].status === 'fulfilled') setSpeedDistribution(results[4].value);
+    if (results[5].status === 'fulfilled') setLiveTrafficState(results[5].value);
 
     if (failed.length > 0) {
       setUsingDemoData(true);
@@ -356,10 +337,15 @@ export default function Analytics() {
     setSectionRefreshing(false);
 
     if (loadMode === 'section') {
-      setChartDataSeed((seed) => seed + 1);
       setContentRefreshKey((key) => key + 1);
     }
   }, []);
+
+  const handleSurveillanceUpdate = useCallback(() => {
+    if (hasInitiallyLoaded.current) void fetchAnalytics('initial');
+  }, [fetchAnalytics]);
+
+  useSurveillanceRealtime(handleSurveillanceUpdate);
 
   useEffect(() => {
     fetchAnalytics('initial');
@@ -381,48 +367,93 @@ export default function Analytics() {
     [speedDistributionChartData],
   );
 
-  // --- DYNAMIC HEADLINE DATA LOGIC ---
-  const totalVehiclesCount = totalVehicles || 0;
-
-  const analyticsTrafficData = useMemo(
-    () =>
-      buildAnalyticsTrafficData(getAnalyticsWays(square), {
-        seed: chartDataSeed,
-        locationKey: `${pathSegments.join('/')}:${square?.signalId ?? 'pending'}`,
-      }),
-    [square, pathSegments, chartDataSeed],
+  const trafficWays = useMemo(
+    () => getAnalyticsWays(square).map((way, index) => ({
+      ...way,
+      vehicleCount: Math.max(0, Number(liveTrafficState[`T${index + 1}`] ?? 0)),
+    })),
+    [square, liveTrafficState],
   );
-
-  const trafficWays = analyticsTrafficData.ways;
   const wayCount = trafficWays.length;
 
-  const headlineVehicleTotal = analyticsTrafficData.total;
+  const headlineVehicleTotal = trafficWays.reduce((total, way) => total + way.vehicleCount, 0);
+  const trafficByWay = Object.fromEntries(trafficWays.map((way) => [way.id, way.vehicleCount]));
+  const data = useMemo(
+    () => hourlyTraffic.map((row) => ({
+      time: row.hour,
+      p50: 0,
+      vehicles: row.vehicles,
+      p95: row.ambulanceEvents,
+      p99: row.accidentEvents,
+    })),
+    [hourlyTraffic],
+  );
+  const trafficTimeSeries = useMemo(
+    () => hourlyTraffic.map((row) => ({
+      time: row.hour,
+      overall: row.vehicles,
+      ...Object.fromEntries(trafficWays.map((way, index) => [way.id, row.laneCounts?.[index + 1] ?? 0])),
+    })),
+    [hourlyTraffic, trafficWays],
+  );
 
-  const avgWaitTime = Math.floor(40 + (totalVehiclesCount % 60));
-  const avgQueueLength = Math.floor(20 + (totalVehiclesCount % 30));
+  const waitByLane = [1, 2, 3, 4].map((lane) => {
+    const seconds = Number(liveTrafficState[`C${lane}`] ?? NaN);
+    return Number.isFinite(seconds) && seconds >= 0 ? seconds : null;
+  });
+  const waitSamples = waitByLane.filter((seconds): seconds is number => seconds !== null);
+  const waitLabel = (laneIndex: number) => {
+    const seconds = waitByLane[laneIndex];
+    return seconds === null || seconds === undefined ? '—' : `${seconds}s`;
+  };
+  const avgWaitTime = waitSamples.length
+    ? Math.round(waitSamples.reduce((sum, seconds) => sum + seconds, 0) / waitSamples.length)
+    : null;
+  const avgQueueLength = null;
 
-  // Growth rate fluctuation
-  const growthRate = (totalVehiclesCount % 15) - 5; // Yields -5% to +9%
+  const dailyTotals = new Map<string, number>();
+  for (const row of hourlyTraffic) {
+    const day = new Date(row.bucketStart).toISOString().slice(0, 10);
+    dailyTotals.set(day, (dailyTotals.get(day) ?? 0) + row.vehicles);
+  }
+  const sparklineData = Array.from({ length: 7 }, (_, index) => {
+    const dayDate = new Date();
+    dayDate.setUTCHours(0, 0, 0, 0);
+    dayDate.setUTCDate(dayDate.getUTCDate() - (6 - index));
+    const dayKey = dayDate.toISOString().slice(0, 10);
+    const previousDate = new Date(dayDate);
+    previousDate.setUTCDate(previousDate.getUTCDate() - 1);
+    const previousTotal = dailyTotals.get(previousDate.toISOString().slice(0, 10)) ?? 0;
+    const total = dailyTotals.get(dayKey) ?? 0;
+    const value = previousTotal > 0 ? Math.round(((total - previousTotal) / previousTotal) * 100) : 0;
+    return {
+      day: dayDate.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' }),
+      value,
+    };
+  });
+  const growthRate = sparklineData[sparklineData.length - 1]?.value ?? 0;
   const isGrowthPositive = growthRate >= 0;
-  
-  // Added days for the sparkline X-axis
-  const sparkDays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const sparklineData = sparkDays.map((day, i) => ({
-    day,
-    value: Math.floor(50 + (i * growthRate) + (Math.random() * 10))
-  }));
 
 // --- REAL-TIME PEAK TRAFFIC CALCULATION ---
   // Get exact fractional hour (e.g., 3:30 AM = 3.5)
   const currentHour = new Date().getHours() + (new Date().getMinutes() / 60);
 
   const baseSegments = [
-    { name: 'Night (Low)', start: 0, end: 7, fill: '#34a853', avgVolume: `${Math.floor(totalVehiclesCount * 0.05)} veh/hr`, duration: '7 hrs', timing: '00:00 - 07:00' },
-    { name: 'Morning Peak', start: 7, end: 11, fill: '#ea4335', avgVolume: `${Math.floor(totalVehiclesCount * 0.35)} veh/hr`, duration: '4 hrs', timing: '07:00 - 11:00' },
-    { name: 'Mid-day (Mod)', start: 11, end: 16, fill: '#fbbc04', avgVolume: `${Math.floor(totalVehiclesCount * 0.15)} veh/hr`, duration: '5 hrs', timing: '11:00 - 16:00' },
-    { name: 'Evening Peak', start: 16, end: 21, fill: '#ea4335', avgVolume: `${Math.floor(totalVehiclesCount * 0.40)} veh/hr`, duration: '5 hrs', timing: '16:00 - 21:00' },
-    { name: 'Night (Low)', start: 21, end: 24, fill: '#34a853', avgVolume: `${Math.floor(totalVehiclesCount * 0.05)} veh/hr`, duration: '3 hrs', timing: '21:00 - 24:00' }
-  ];
+    { name: 'Night (Low)', start: 0, end: 7, fill: '#34a853', duration: '7 hrs', timing: '00:00 - 07:00' },
+    { name: 'Morning Peak', start: 7, end: 11, fill: '#ea4335', duration: '4 hrs', timing: '07:00 - 11:00' },
+    { name: 'Mid-day (Mod)', start: 11, end: 16, fill: '#fbbc04', duration: '5 hrs', timing: '11:00 - 16:00' },
+    { name: 'Evening Peak', start: 16, end: 21, fill: '#ea4335', duration: '5 hrs', timing: '16:00 - 21:00' },
+    { name: 'Night (Low)', start: 21, end: 24, fill: '#34a853', duration: '3 hrs', timing: '21:00 - 24:00' }
+  ].map((segment) => {
+    const total = hourlyTraffic
+      .filter((row) => {
+        const hour = new Date(row.bucketStart).getHours();
+        return hour >= segment.start && hour < segment.end;
+      })
+      .reduce((sum, row) => sum + row.vehicles, 0);
+    const hoursInWindow = (segment.end - segment.start) * 7;
+    return { ...segment, avgVolume: `${Math.round(total / hoursInWindow)} veh/hr` };
+  });
 
   const peakTrafficData: any[] = [];
   let accumulatedHours = 0;
@@ -453,10 +484,10 @@ export default function Analytics() {
   }
 
   // Incidents
-  const accidentsCount = Math.floor((totalVehiclesCount / 1000) * 2);
-  const fireCount = Math.floor((totalVehiclesCount / 5000));
-  const ambCount = Math.floor(totalVehiclesCount * 0.02);
-  const fireBrigadeCount = Math.floor(totalVehiclesCount * 0.005);
+  const accidentsCount = stats.totalAccidents;
+  const fireCount = 0;
+  const ambCount = stats.activeAmbulances;
+  const fireBrigadeCount = 0;
   // -----------------------------------
 
   const currentLocationName = pathSegments && pathSegments.length > 0 
@@ -577,12 +608,6 @@ export default function Analytics() {
 
         <div className={sectionRefreshing ? 'pointer-events-none select-none' : undefined}>
           <LocationBar />
-          <SurveillanceLiveSummary
-            lanes={surveillanceLanes}
-            connected={surveillanceConnected}
-            className="mx-4 mt-4"
-          />
-
         {error && hasInitiallyLoaded.current && !sectionRefreshing && (
           <div className="mx-4 mt-4 px-4 py-3 rounded-md border border-[#d93025]/40 bg-[#d93025]/10 text-[#f28b82] text-sm">
             {error}
@@ -686,14 +711,14 @@ export default function Analytics() {
                 </div>
                 <div className="flex px-0 justify-between items-center">
                   <div className="flex items-baseline gap-1">
-                    <span className="text-3xl font-mono text-[#e8eaed]">{avgWaitTime}</span>
+                    <span className="text-3xl font-mono text-[#e8eaed]">{avgWaitTime ?? '—'}</span>
                     <span className="text-sm text-[#ffffff]">sec</span>
                   </div>
                   <div className="flex text-[15px] text-[#8AB4F8] gap-x-3 font-mono">
                     <div className="flex-cols">
                       {analyticsWays.slice(0, Math.ceil(wayCount / 2)).map((way, i) => (
                         <p key={way.id}>
-                          {way.label}: {Math.floor(avgWaitTime * wayWaitMultiplier(i))}s
+                          {way.label}: {waitLabel(i)}
                         </p>
                       ))}
                     </div>
@@ -702,7 +727,7 @@ export default function Analytics() {
                         const idx = Math.ceil(wayCount / 2) + i;
                         return (
                           <p key={way.id}>
-                            {way.label}: {Math.floor(avgWaitTime * wayWaitMultiplier(idx))}s
+                            {way.label}: {waitLabel(idx)}
                           </p>
                         );
                       })}
@@ -719,14 +744,14 @@ export default function Analytics() {
                 </div>
                 <div className="flex px-0 justify-between items-center">
                   <div className="flex items-baseline gap-1">
-                    <span className="text-3xl font-mono text-[#e8eaed]">{avgQueueLength}</span>
+                    <span className="text-3xl font-mono text-[#e8eaed]">{avgQueueLength ?? '—'}</span>
                     <span className="text-sm text-[#ffffff]">m</span>
                   </div>
                   <div className="flex text-[15px] text-[#8AB4F8] gap-x-3 font-mono">
                     <div className="flex-cols">
                       {analyticsWays.slice(0, Math.ceil(wayCount / 2)).map((way, i) => (
                         <p key={way.id}>
-                          {way.label}: {Math.floor(avgQueueLength * wayQueueMultiplier(i))}m
+                          {way.label}: —
                         </p>
                       ))}
                     </div>
@@ -735,7 +760,7 @@ export default function Analytics() {
                         const idx = Math.ceil(wayCount / 2) + i;
                         return (
                           <p key={way.id}>
-                            {way.label}: {Math.floor(avgQueueLength * wayQueueMultiplier(idx))}m
+                            {way.label}: —
                           </p>
                         );
                       })}
@@ -864,7 +889,7 @@ export default function Analytics() {
               <div className="w-[66.6%] min-w-0">
                 <TrafficVol
                   activeWays={trafficWays}
-                  trafficTimeSeries={analyticsTrafficData.timeSeries}
+                  trafficTimeSeries={trafficTimeSeries}
                   durationPickerDisabled={sectionRefreshing}
                 />
               </div>
@@ -874,7 +899,7 @@ export default function Analytics() {
                   isLocked={isLocked}
                   loading={squareLoading}
                   error={squareError}
-                  wayVehicleCounts={analyticsTrafficData.byWay}
+                  wayVehicleCounts={trafficByWay}
                   onRetryAnalysis={retryAnalysis}
                   onSquareSaved={updateSquare}
                   onCoordinatesSaved={applySavedCoordinates}
@@ -887,7 +912,11 @@ export default function Analytics() {
 
 
               <div className="flex-cols bg-[#131314] w-[66.6%]">
-                <Violations activeWays={analyticsWays} durationPickerDisabled={sectionRefreshing} />
+                <Violations
+                  activeWays={analyticsWays}
+                  trafficTimeline={hourlyTraffic}
+                  durationPickerDisabled={sectionRefreshing}
+                />
 
                 <div className="flex-cols h-100 w-full">
                   <div

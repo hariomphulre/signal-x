@@ -17,7 +17,6 @@ function isObservation(value: unknown): value is SurveillanceObservation {
 export function useSurveillanceRealtime(onObservation?: (event: SurveillanceObservation) => void) {
   const [lanes, setLanes] = useState<SurveillanceLanes>({});
   const [connected, setConnected] = useState(false);
-  const [lastEvent, setLastEvent] = useState<SurveillanceObservation | null>(null);
   const callbackRef = useRef(onObservation);
   callbackRef.current = onObservation;
 
@@ -62,6 +61,7 @@ export function useSurveillanceRealtime(onObservation?: (event: SurveillanceObse
           try {
             const payload = JSON.parse(String(message.data)) as Record<string, unknown>;
             if (payload.type === 'surveillance.snapshot') {
+              if (callbackRef.current) return;
               const next: SurveillanceLanes = {};
               if (Array.isArray(payload.lanes)) {
                 for (const lane of payload.lanes) {
@@ -82,18 +82,19 @@ export function useSurveillanceRealtime(onObservation?: (event: SurveillanceObse
             }
             if (!isObservation(payload)) return;
             const observation = payload as SurveillanceObservation;
-            setLanes((current) => {
-              const lane = observation.partition as 1 | 2 | 3 | 4;
-              if (current[lane] && current[lane]!.capturedAt > observation.capturedAt) return current;
-              return { ...current, [lane]: observation };
-            });
-            setLastEvent(observation);
+            if (!callbackRef.current) {
+              setLanes((current) => {
+                const lane = observation.partition as 1 | 2 | 3 | 4;
+                if (current[lane] && current[lane]!.capturedAt > observation.capturedAt) return current;
+                return { ...current, [lane]: observation };
+              });
+            }
             callbackEvent = observation;
             if (callbackTimer === undefined) {
               callbackTimer = window.setTimeout(() => {
                 callbackTimer = undefined;
                 if (callbackEvent) callbackRef.current?.(callbackEvent);
-              }, 1200);
+              }, 2500);
             }
           } catch {
             // Ignore malformed messages and let the next valid event replace them.
@@ -111,17 +112,13 @@ export function useSurveillanceRealtime(onObservation?: (event: SurveillanceObse
     };
 
     void connect();
-    const freshnessTimer = window.setInterval(() => {
-      setLanes((current) => Object.keys(current).length ? { ...current } : current);
-    }, 5000);
     return () => {
       stopped = true;
-      window.clearInterval(freshnessTimer);
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
       if (callbackTimer !== undefined) window.clearTimeout(callbackTimer);
       socket?.close();
     };
   }, []);
 
-  return { lanes, connected, lastEvent };
+  return { lanes, connected };
 }

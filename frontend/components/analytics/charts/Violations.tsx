@@ -14,6 +14,7 @@ import { ANALYTICS_CHART_IDS, useChartDurations } from '../useChartDurations';
 import type { AnalyticsWay } from '@/map/squareLocations';
 import { getAnalyticsWays } from '@/map/squareLocations';
 import type { SquareLocation } from '@/map/squareLocations';
+import type { HourlyTraffic } from '@/lib/api';
 
 type ViolationType = 'speed' | 'helmet' | 'tripling' | 'redLightJump';
 type ViolationView = ViolationType | 'overview';
@@ -21,7 +22,7 @@ type LayoutMode = 'detailed' | 'grid';
 
 interface ViolationDataRow {
   time: string;
-  [key: string]: string | number;
+  [key: string]: string | number | null;
 }
 
 interface MetricConfig {
@@ -54,61 +55,25 @@ function isAvgMetric(metric: MetricConfig): boolean {
   return metric.label === 'Avg.' || metric.label.endsWith(' Avg.');
 }
 
-const TYPE_BASE: Record<ViolationType, number> = {
-  speed: 40,
-  helmet: 30,
-  tripling: 20,
-  redLightJump: 25,
-};
-
 function seriesKey(type: ViolationType, series: 'avg' | string): string {
   return series === 'avg' ? `${type}_avg` : `${type}_${series}`;
 }
 
-function generateViolationData(activeWays: AnalyticsWay[]): ViolationDataRow[] {
-  const data: ViolationDataRow[] = [];
-  const startTime = new Date();
-  startTime.setHours(14, 4, 0, 0);
-  const pointCount = 181;
-
-  for (let i = 0; i < pointCount; i += 1) {
-    const isSpike = i > 120 && i < 150;
-    const timeStr = startTime.toLocaleTimeString('en-US', {
-      hour: 'numeric',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-
-    const row: ViolationDataRow = { time: timeStr };
-
+function buildViolationData(activeWays: AnalyticsWay[], timeline: HourlyTraffic[]): ViolationDataRow[] {
+  return timeline.map((bucket) => {
+    const row: ViolationDataRow = { time: bucket.hour };
+    const counts: Record<ViolationType, number> = {
+      speed: bucket.violationCounts.speed,
+      helmet: bucket.violationCounts.helmet,
+      tripling: bucket.violationCounts.tripling,
+      redLightJump: bucket.violationCounts.redLight,
+    };
     for (const type of VIOLATION_TYPES) {
-      const base = TYPE_BASE[type];
-      const spikeMul = type === 'speed' ? 4 : type === 'redLightJump' ? 3.5 : type === 'helmet' ? 3 : 2.5;
-
-      const wayValues = activeWays.map((_, wi) =>
-        isSpike
-          ? Math.floor(Math.random() * base * spikeMul * (1 - wi * 0.08) + base)
-          : Math.floor(Math.random() * 18 + base - wi * 2),
-      );
-
-      const avg =
-        wayValues.length > 0
-          ? Math.round(wayValues.reduce((sum, v) => sum + v, 0) / wayValues.length)
-          : isSpike
-            ? Math.floor(Math.random() * base * spikeMul + base)
-            : Math.floor(Math.random() * 20 + base);
-
-      row[seriesKey(type, 'avg')] = avg;
-      activeWays.forEach((way, wi) => {
-        row[seriesKey(type, way.id)] = wayValues[wi];
-      });
+      row[seriesKey(type, 'avg')] = counts[type];
+      for (const way of activeWays) row[seriesKey(type, way.id)] = null;
     }
-
-    data.push(row);
-    startTime.setSeconds(startTime.getSeconds() + 15);
-  }
-
-  return data;
+    return row;
+  });
 }
 
 function buildMetrics(view: ViolationView, activeWays: AnalyticsWay[]): MetricConfig[] {
@@ -170,12 +135,14 @@ const CustomTooltip = ({
 interface ViolationsProps {
   square?: SquareLocation | null;
   activeWays?: AnalyticsWay[];
+  trafficTimeline?: HourlyTraffic[];
   durationPickerDisabled?: boolean;
 }
 
 export default function Violations({
   square = null,
   activeWays: activeWaysProp,
+  trafficTimeline = [],
   durationPickerDisabled = false,
 }: ViolationsProps) {
   const activeWays = useMemo(
@@ -183,7 +150,10 @@ export default function Violations({
     [activeWaysProp, square],
   );
 
-  const chartData = useMemo(() => generateViolationData(activeWays), [activeWays]);
+  const chartData = useMemo(
+    () => buildViolationData(activeWays, trafficTimeline),
+    [activeWays, trafficTimeline],
+  );
 
   const { getDuration, handleDurationSelect } = useChartDurations();
 

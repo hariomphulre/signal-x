@@ -23,9 +23,7 @@ import { IoMdRefresh } from 'react-icons/io';
 import { IoWarningSharp } from 'react-icons/io5';
 import { FaCheckCircle } from 'react-icons/fa';
 import { FaCircleXmark } from 'react-icons/fa6';
-import SurveillanceLiveSummary from '@/components/SurveillanceLiveSummary';
 import { useSurveillanceRealtime } from '@/hooks/useSurveillanceRealtime';
-import { getRecentSurveillanceObservations, type SurveillanceObservation } from '@/lib/surveillance';
 
 // Define the structure for saved lists
 interface SavedList {
@@ -54,7 +52,6 @@ export default function Logs() {
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
-  const [surveillanceRows, setSurveillanceRows] = useState<SurveillanceObservation[]>([]);
   const hasInitiallyLoaded = useRef(false);
   const PAGE_SIZE = 50;
 
@@ -174,30 +171,16 @@ export default function Logs() {
     ],
   );
 
-  const fetchSurveillanceRows = useCallback(async () => {
-    try {
-      setSurveillanceRows(await getRecentSurveillanceObservations(12));
-    } catch (err) {
-      console.error('Unable to refresh live surveillance log:', err);
-    }
-  }, []);
-
   const handleSurveillanceUpdate = useCallback(() => {
     if (hasInitiallyLoaded.current) void fetchLogs('realtime');
-    void fetchSurveillanceRows();
-  }, [fetchLogs, fetchSurveillanceRows]);
+  }, [fetchLogs]);
 
-  const { lanes: surveillanceLanes, connected: surveillanceConnected } =
-    useSurveillanceRealtime(handleSurveillanceUpdate);
+  useSurveillanceRealtime(handleSurveillanceUpdate);
 
   useEffect(() => {
     const loadMode = hasInitiallyLoaded.current ? 'table' : 'initial';
     fetchLogs(loadMode);
   }, [fetchLogs]);
-
-  useEffect(() => {
-    void fetchSurveillanceRows();
-  }, [fetchSurveillanceRows]);
 
   const handleRefresh = () => {
     fetchLogs('section');
@@ -462,40 +445,6 @@ export default function Logs() {
         <div className={sectionBusy ? 'pointer-events-none select-none' : undefined}>
           <LocationBar />
 
-          <div className="px-4 pt-4">
-            <SurveillanceLiveSummary lanes={surveillanceLanes} connected={surveillanceConnected} />
-            <section className="mt-3 overflow-hidden rounded-lg border border-[#3c4043] bg-[#17181a]" aria-label="Recent surveillance log">
-              <div className="flex items-center justify-between border-b border-[#3c4043] px-3 py-2">
-                <h2 className="text-sm font-semibold text-[#e8eaed]">Recent camera observations</h2>
-                <span className="text-xs text-[#9aa0a6]">Detection telemetry</span>
-              </div>
-              {surveillanceRows.length ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[620px] text-left text-xs">
-                    <thead className="text-[#9aa0a6]"><tr>
-                      <th className="px-3 py-2 font-medium">Time</th><th className="px-3 py-2 font-medium">Camera</th>
-                      <th className="px-3 py-2 font-medium">Vehicles</th><th className="px-3 py-2 font-medium">Accident detections</th>
-                      <th className="px-3 py-2 font-medium">Ambulance detections</th>
-                    </tr></thead>
-                    <tbody>
-                      {surveillanceRows.map((row) => (
-                        <tr key={row.eventId} className="border-t border-[#303134] text-[#bdc1c6]">
-                          <td className="px-3 py-2">{new Date(row.capturedAt).toLocaleString()}</td>
-                          <td className="px-3 py-2">Camera {row.partition}</td>
-                          <td className="px-3 py-2">{row.vehicleCount}{Object.keys(row.vehicleTypes || {}).length ? ` · ${Object.entries(row.vehicleTypes).map(([name, count]) => `${name} ${count}`).join(', ')}` : ''}</td>
-                          <td className={row.accidentCount ? 'px-3 py-2 text-[#f28b82]' : 'px-3 py-2'}>{row.accidentCount || 'None'}</td>
-                          <td className={row.ambulanceCount ? 'px-3 py-2 text-[#8ab4f8]' : 'px-3 py-2'}>{row.ambulanceCount || 'None'}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="px-3 py-3 text-xs text-[#9aa0a6]">No surveillance observations have been stored yet.</p>
-              )}
-            </section>
-          </div>
-
       <div className="py-5 px-4 dark:bg-[#131314] relative">
         {error && !sectionBusy && (
           <div className="mb-4 px-4 py-3 rounded-md border border-[#d93025]/40 bg-[#d93025]/10 text-[#f28b82] text-sm">
@@ -689,8 +638,8 @@ export default function Logs() {
                     <td className="px-4 py-3 text-sm font-mono text-[#8AB4F8] dark:text-[#8AB4F8]">{log.signalCode || '-'}</td>
                     <td className="px-4 py-3 text-sm"><span className="font-mono font-medium text-[#8AB4F8] dark:text-[#8AB4F8]">{log.licenseNo}</span></td>
                     <td className="px-4 py-3 text-sm text-[#5f6368] dark:text-[#9aa0a6]">{log.vehicleType}</td>
-                    <td className={`flex gap-1.5 items-center px-4 py-3 text-sm font-medium ${log.speed > 60 ? 'text-[#d93025] dark:text-[#f28b82]' : 'text-[#5f6368] dark:text-[#9aa0a6]'}`}>
-                      {log.speed} km/h {(log.speed > 60 && '') || (log.speed >= 100 && <IoWarningSharp className="w-4.5 h-4.5" />)}
+                    <td className={`flex gap-1.5 items-center px-4 py-3 text-sm font-medium ${log.speed !== null && log.speed > 60 ? 'text-[#d93025] dark:text-[#f28b82]' : 'text-[#5f6368] dark:text-[#9aa0a6]'}`}>
+                      {log.speed === null ? 'Not measured' : `${log.speed} km/h`} {(log.speed !== null && log.speed > 60 && '') || (log.speed !== null && log.speed >= 100 && <IoWarningSharp className="w-4.5 h-4.5" />)}
                     </td>
                     <td className="px-4 py-3 text-sm">
                       {log.helmetStatus === 'N/A' ? (
@@ -703,10 +652,10 @@ export default function Logs() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-sm">
-                      {log.redLightCross ? <FaCircleXmark className="text-[#d93025] dark:text-[#f28b82] w-4.5 h-4.5 font-bold"/> : <FaCheckCircle className="text-[#188038] dark:text-[#81c995] w-4.5 h-4.5 font-bold"/>}
+                      {log.redLightCross === null ? <span className="text-[#5f6368] dark:text-[#9aa0a6]">N/A</span> : log.redLightCross ? <FaCircleXmark className="text-[#d93025] dark:text-[#f28b82] w-4.5 h-4.5 font-bold"/> : <FaCheckCircle className="text-[#188038] dark:text-[#81c995] w-4.5 h-4.5 font-bold"/>}
                     </td>
                     <td className="px-4 py-3 text-sm">
-                      {log.tripling ? <FaCircleXmark className="text-[#d93025] dark:text-[#f28b82] w-4.5 h-4.5 font-bold"/> : <FaCheckCircle className="text-[#188038] dark:text-[#81c995] w-4.5 h-4.5 font-bold"/>}
+                      {log.tripling === null ? <span className="text-[#5f6368] dark:text-[#9aa0a6]">N/A</span> : log.tripling ? <FaCircleXmark className="text-[#d93025] dark:text-[#f28b82] w-4.5 h-4.5 font-bold"/> : <FaCheckCircle className="text-[#188038] dark:text-[#81c995] w-4.5 h-4.5 font-bold"/>}
                     </td>
                   </tr>
                 ))}
@@ -779,8 +728,8 @@ export default function Logs() {
                           <td className="px-4 py-3 text-sm font-mono text-[#8AB4F8] dark:text-[#8AB4F8]">{log.signalCode || '-'}</td>
                           <td className="px-4 py-3 text-sm"><span className="font-mono font-medium text-[#8AB4F8] dark:text-[#8AB4F8]">{log.licenseNo}</span></td>
                           <td className="px-4 py-3 text-sm text-[#5f6368] dark:text-[#9aa0a6]">{log.vehicleType}</td>
-                          <td className={`flex gap-1.5 items-center px-4 py-3 text-sm font-medium ${log.speed > 60 ? 'text-[#d93025] dark:text-[#f28b82]' : 'text-[#5f6368] dark:text-[#9aa0a6]'}`}>
-                            {log.speed} km/h {(log.speed > 60 && '') || (log.speed >= 100 && <IoWarningSharp className="w-4.5 h-4.5" />)}
+                          <td className={`flex gap-1.5 items-center px-4 py-3 text-sm font-medium ${log.speed !== null && log.speed > 60 ? 'text-[#d93025] dark:text-[#f28b82]' : 'text-[#5f6368] dark:text-[#9aa0a6]'}`}>
+                            {log.speed === null ? 'Not measured' : `${log.speed} km/h`} {(log.speed !== null && log.speed > 60 && '') || (log.speed !== null && log.speed >= 100 && <IoWarningSharp className="w-4.5 h-4.5" />)}
                           </td>
                           <td className="px-4 py-3 text-sm">
                             {log.helmetStatus === 'N/A' ? (
@@ -793,10 +742,10 @@ export default function Logs() {
                             )}
                           </td>
                           <td className="px-4 py-3 text-sm">
-                            {log.redLightCross ? <FaCircleXmark className="text-[#d93025] dark:text-[#f28b82] w-4.5 h-4.5 font-bold"/> : <FaCheckCircle className="text-[#188038] dark:text-[#81c995] w-4.5 h-4.5 font-bold"/>}
+                            {log.redLightCross === null ? <span className="text-[#5f6368] dark:text-[#9aa0a6]">N/A</span> : log.redLightCross ? <FaCircleXmark className="text-[#d93025] dark:text-[#f28b82] w-4.5 h-4.5 font-bold"/> : <FaCheckCircle className="text-[#188038] dark:text-[#81c995] w-4.5 h-4.5 font-bold"/>}
                           </td>
                           <td className="px-4 py-3 text-sm">
-                            {log.tripling ? <FaCircleXmark className="text-[#d93025] dark:text-[#f28b82] w-4.5 h-4.5 font-bold"/> : <FaCheckCircle className="text-[#188038] dark:text-[#81c995] w-4.5 h-4.5 font-bold"/>}
+                            {log.tripling === null ? <span className="text-[#5f6368] dark:text-[#9aa0a6]">N/A</span> : log.tripling ? <FaCircleXmark className="text-[#d93025] dark:text-[#f28b82] w-4.5 h-4.5 font-bold"/> : <FaCheckCircle className="text-[#188038] dark:text-[#81c995] w-4.5 h-4.5 font-bold"/>}
                           </td>
                        </tr>
                      ))}
@@ -866,7 +815,7 @@ export default function Logs() {
                     <tbody>
                       <tr>
                         <td className="border border-[#3C4043] dark:text-gray-400 px-3 py-2">Speed (Km/h)</td>
-                        <td className="border border-[#3C4043] px-3 py-2 font-semibold">{selectedLog.speed} {selectedLog.speed < 60 && '(Normal)'} {selectedLog.speed < 100 && selectedLog.speed >=60 && '(Overspeed)'} {selectedLog.speed >= 100 && '(Danger)'}</td>
+                        <td className="border border-[#3C4043] px-3 py-2 font-semibold">{selectedLog.speed === null ? 'Not measured' : `${selectedLog.speed} km/h ${selectedLog.speed < 60 ? '(Normal)' : selectedLog.speed < 100 ? '(Overspeed)' : '(Danger)'}`}</td>
                       </tr>
                       <tr>
                         <td className="border border-[#3C4043] dark:text-gray-400 px-3 py-2">Helmet</td>
@@ -883,7 +832,7 @@ export default function Logs() {
                       <tr>
                         <td className="border border-[#3C4043] dark:text-gray-400 px-3 py-2">Tripling</td>
                         <td className="border border-[#3C4043] px-3 py-2">
-                          {selectedLog.tripling ? (
+                          {selectedLog.tripling === null ? <span className="text-gray-400">N/A</span> : selectedLog.tripling ? (
                             <span className="text-red-600 dark:text-red-400 font-bold">YES</span>
                           ) : (
                             <span className="text-green-600 dark:text-green-400 font-bold">NO</span>
@@ -893,7 +842,7 @@ export default function Logs() {
                       <tr>
                         <td className="border border-[#3C4043] dark:text-gray-400 px-3 py-2">Red Signal Jump</td>
                         <td className="border border-[#3C4043] px-3 py-2">
-                          {selectedLog.redLightCross ? (
+                          {selectedLog.redLightCross === null ? <span className="text-gray-400">N/A</span> : selectedLog.redLightCross ? (
                             <span className="text-red-600 dark:text-red-400 font-bold">YES</span>
                           ) : (
                             <span className="text-green-600 dark:text-green-400 font-bold">NO</span>

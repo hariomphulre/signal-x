@@ -14,10 +14,7 @@ import { ANALYTICS_CHART_IDS, useChartDurations } from '../useChartDurations';
 import type { AnalyticsWay } from '@/map/squareLocations';
 import { getAnalyticsWays } from '@/map/squareLocations';
 import type { SquareLocation } from '@/map/squareLocations';
-import {
-  buildAnalyticsTrafficData,
-  type TrafficTimeRow,
-} from '@/lib/analyticsTrafficData';
+import type { TrafficTimeRow } from '@/lib/analyticsTrafficData';
 
 interface MetricConfig {
   key: string;
@@ -76,8 +73,8 @@ export default function TrafficVol({
 
   const METRICS = useMemo(() => buildMetrics(activeWays), [activeWays]);
   const chartData = useMemo(
-    () => trafficTimeSeries ?? buildAnalyticsTrafficData(activeWays).timeSeries,
-    [trafficTimeSeries, activeWays],
+    () => trafficTimeSeries ?? [],
+    [trafficTimeSeries],
   );
 
   const exportCSV = () => {

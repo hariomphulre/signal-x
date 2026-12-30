@@ -19,6 +19,12 @@ const backendApiPrefixes = [
 
 const nextConfig: NextConfig = {
   reactStrictMode: false,
+  // Keep Turbopack module resolution inside this app. The repository and the
+  // user's home directory can contain other lockfiles that would otherwise
+  // make Next choose a parent directory without this app's dependencies.
+  turbopack: {
+    root: process.cwd(),
+  },
   async rewrites() {
     const rules: { source: string; destination: string }[] = []
 

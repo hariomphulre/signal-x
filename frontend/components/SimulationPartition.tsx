@@ -5,7 +5,7 @@ import { FiAlertTriangle, FiPause, FiPlay, FiRotateCw, FiX } from 'react-icons/f
 import { FaAmbulance, FaFireAlt, FaCarCrash } from 'react-icons/fa'
 import { PiFireTruckFill } from 'react-icons/pi'
 import type { TrafficState } from '@/lib/api'
-import { drawDetections, inferVideoFrame, type BrowserDetection, type DetectionSource } from '@/lib/browser-onnx'
+import { drawDetections, inferVideoFrame, normalizeVehicleType, type BrowserDetection, type DetectionSource } from '@/lib/browser-onnx'
 import {
   getSimulationVideoUrl,
   type SimulationVideo,
@@ -15,6 +15,63 @@ import { IoMdRefresh } from 'react-icons/io'
 import type { SurveillanceObservation } from '@/lib/surveillance'
 
 const PANEL_BORDER = 'border-[#dadce0] dark:border-[#3c4043]'
+
+interface VehicleTrack {
+  type: string
+  detection: BrowserDetection
+  lastSeenAt: number
+}
+
+function detectionOverlap(left: BrowserDetection, right: BrowserDetection): number {
+  const width = Math.max(0, Math.min(left.x2, right.x2) - Math.max(left.x1, right.x1))
+  const height = Math.max(0, Math.min(left.y2, right.y2) - Math.max(left.y1, right.y1))
+  const intersection = width * height
+  const leftArea = Math.max(0, left.x2 - left.x1) * Math.max(0, left.y2 - left.y1)
+  const rightArea = Math.max(0, right.x2 - right.x1) * Math.max(0, right.y2 - right.y1)
+  const union = leftArea + rightArea - intersection
+  return union > 0 ? intersection / union : 0
+}
+
+function updateVehicleTracks(
+  previous: VehicleTrack[],
+  detections: BrowserDetection[],
+  now: number
+): { tracks: VehicleTrack[]; newVehicleTypes: Record<string, number> } {
+  const tracks = previous.filter((track) => now - track.lastSeenAt <= 2500)
+  const vehicles = detections.flatMap((detection) => {
+    const type = normalizeVehicleType(detection.label)
+    return type ? [{ type, detection }] : []
+  })
+  const candidates: Array<{ overlap: number; trackIndex: number; detectionIndex: number }> = []
+  tracks.forEach((track, trackIndex) => {
+    vehicles.forEach((vehicle, detectionIndex) => {
+      if (track.type !== vehicle.type) return
+      const overlap = detectionOverlap(track.detection, vehicle.detection)
+      if (overlap >= 0.12) candidates.push({ overlap, trackIndex, detectionIndex })
+    })
+  })
+  candidates.sort((left, right) => right.overlap - left.overlap)
+  const assignedTracks = new Set<number>()
+  const assignedDetections = new Set<number>()
+  for (const candidate of candidates) {
+    if (assignedTracks.has(candidate.trackIndex) || assignedDetections.has(candidate.detectionIndex)) continue
+    tracks[candidate.trackIndex] = {
+      ...tracks[candidate.trackIndex],
+      detection: vehicles[candidate.detectionIndex].detection,
+      lastSeenAt: now,
+    }
+    assignedTracks.add(candidate.trackIndex)
+    assignedDetections.add(candidate.detectionIndex)
+  }
+
+  const newVehicleTypes: Record<string, number> = {}
+  vehicles.forEach((vehicle, detectionIndex) => {
+    if (assignedDetections.has(detectionIndex)) return
+    tracks.push({ type: vehicle.type, detection: vehicle.detection, lastSeenAt: now })
+    newVehicleTypes[vehicle.type] = (newVehicleTypes[vehicle.type] || 0) + 1
+  })
+  return { tracks, newVehicleTypes }
+}
 
 /** Wait until FFmpeg has written a playlist that references at least one .ts segment. */
 async function waitForLivePlaylist(
@@ -97,6 +154,10 @@ export default function SimulationPartition({
     accident: [],
     ambulance: [],
   })
+  const vehicleTracksRef = useRef<VehicleTrack[]>([])
+  const vehicleTotalsRef = useRef<Record<string, number>>({})
+  const trackerSessionIdRef = useRef<string | null>(null)
+  const trackingRunRef = useRef<number | undefined>(undefined)
   const inferenceFitRef = useRef<'cover' | 'contain'>('cover')
   const hlsRef = useRef<{ destroy: () => void } | null>(null)
   const livePlayingRef = useRef(false)
@@ -134,6 +195,12 @@ export default function SimulationPartition({
       !showLiveStream
     ) {
       latestDetectionsRef.current = { traffic: [], accident: [], ambulance: [] }
+      if (!showLiveStream) {
+        vehicleTracksRef.current = []
+        vehicleTotalsRef.current = {}
+        trackerSessionIdRef.current = null
+        trackingRunRef.current = undefined
+      }
       setBrowserInferenceErrors({ traffic: null, accident: null, ambulance: null })
       setInferenceCounts({ accident: 0, ambulance: 0 })
       if (overlay) {
@@ -141,6 +208,14 @@ export default function SimulationPartition({
         context?.clearRect(0, 0, overlay.width, overlay.height)
       }
       return
+    }
+
+    if (trackingRunRef.current !== streamStartedAt || !trackerSessionIdRef.current) {
+      vehicleTracksRef.current = []
+      vehicleTotalsRef.current = {}
+      trackerSessionIdRef.current = globalThis.crypto?.randomUUID?.()
+        ?? `${lane}-${Date.now()}-${Math.random().toString(36).slice(2)}`
+      trackingRunRef.current = streamStartedAt
     }
 
     let cancelled = false
@@ -201,8 +276,16 @@ export default function SimulationPartition({
           if (source === 'traffic') {
             const vehicleTypes: Record<string, number> = {}
             for (const detection of result.detections) {
-              const name = detection.label.trim().slice(0, 40)
+              const name = normalizeVehicleType(detection.label)
               if (name) vehicleTypes[name] = (vehicleTypes[name] || 0) + 1
+            }
+            const tracked = updateVehicleTracks(vehicleTracksRef.current, result.detections, Date.now())
+            vehicleTracksRef.current = tracked.tracks
+            for (const [name, count] of Object.entries(tracked.newVehicleTypes)) {
+              vehicleTotalsRef.current[name] = Math.min(
+                1000000,
+                (vehicleTotalsRef.current[name] || 0) + count
+              )
             }
             const latest = latestDetectionsRef.current
             const maxConfidence = (detections: BrowserDetection[]) =>
@@ -214,6 +297,8 @@ export default function SimulationPartition({
                 partition: lane,
                 count: result.vehicleCount,
                 vehicleTypes,
+                trackerSessionId: trackerSessionIdRef.current,
+                trackedVehicleTotals: vehicleTotalsRef.current,
                 accidentCount: latest.accident.length,
                 accidentConfidence: maxConfidence(latest.accident),
                 ambulanceCount: latest.ambulance.length,
@@ -260,7 +345,7 @@ export default function SimulationPartition({
       const context = overlay.getContext('2d')
       context?.clearRect(0, 0, overlay.width, overlay.height)
     }
-  }, [inferenceMode, lane, layoutVisible, model, showLiveStream])
+  }, [inferenceMode, lane, layoutVisible, model, showLiveStream, streamStartedAt])
 
   // Pipeline failed or not up yet while simulation is marked running
   useEffect(() => {

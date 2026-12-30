@@ -38,6 +38,15 @@ const CONFIDENCE_THRESHOLD = 0.5
 const NMS_IOU_THRESHOLD = 0.7
 const ORT_ASSET_BASE = '/onnxruntime/1.31.1'
 
+export function normalizeVehicleType(label: string): string | null {
+  const normalized = label.trim().toLowerCase()
+  if (normalized === 'car') return 'Car'
+  if (normalized === 'bike' || normalized === 'motorcycle' || normalized === 'motorbike') return 'Bike'
+  if (normalized === 'bus') return 'Bus'
+  if (normalized === 'truck') return 'Truck'
+  return null
+}
+
 async function createRuntime(): Promise<{ ort: Ort; useWebGpu: boolean }> {
   const useWebGpu = typeof navigator !== 'undefined' && 'gpu' in navigator
   if (useWebGpu) {

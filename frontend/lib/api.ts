@@ -8,10 +8,10 @@ export interface Log {
   signalCode?: string;
   licenseNo: string;
   vehicleType: string;
-  speed: number;
+  speed: number | null;
   helmetStatus: boolean | 'N/A';
-  redLightCross: boolean;
-  tripling: boolean;
+  redLightCross: boolean | null;
+  tripling: boolean | null;
 }
 
 export interface LogsResponse {
@@ -202,8 +202,18 @@ export interface VehicleType {
 
 export interface HourlyTraffic {
   hour: string;
+  bucketStart: string;
   vehicles: number;
   violations: number;
+  laneCounts: Record<number, number>;
+  violationCounts: {
+    speed: number;
+    helmet: number;
+    tripling: number;
+    redLight: number;
+  };
+  accidentEvents: number;
+  ambulanceEvents: number;
 }
 
 export interface SpeedDistribution {
@@ -225,6 +235,8 @@ export interface AnalyticsStats {
   helmetless: number;
   tripling: number;
   redLightCross: number;
+  totalAccidents: number;
+  activeAmbulances: number;
 }
 
 // ── API Functions ────────────────────────────────────────────────────────────────
@@ -399,8 +411,8 @@ export const getVehicleTypes = async (): Promise<VehicleType[]> => {
   return response.data?.data ?? [];
 };
 
-export const getHourlyTraffic = async (): Promise<HourlyTraffic[]> => {
-  const response = await axiosInstance.get('/api/analytics/hourly-traffic');
+export const getHourlyTraffic = async (params?: { from?: string; to?: string }): Promise<HourlyTraffic[]> => {
+  const response = await axiosInstance.get('/api/analytics/hourly-traffic', { params });
   return response.data?.data ?? [];
 };
 

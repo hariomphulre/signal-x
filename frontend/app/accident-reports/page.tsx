@@ -13,7 +13,6 @@ const DynamicMap = dynamic(() => import('@/components/RealMap'), {
   loading: () => <div className="flex-1 flex items-center justify-center bg-[#0a0a0a] text-[#8AB4F8] font-mono animate-pulse">Initializing Satellite Uplink...</div> 
 });
 import { IoMdRefresh } from 'react-icons/io';
-import SurveillanceLiveSummary from '@/components/SurveillanceLiveSummary';
 import { useSurveillanceRealtime } from '@/hooks/useSurveillanceRealtime';
 
 export default function AccidentReports() {
@@ -61,8 +60,7 @@ export default function AccidentReports() {
     if (hasLoaded.current) void fetchData();
   }, [fetchData]);
 
-  const { lanes: surveillanceLanes, connected: surveillanceConnected } =
-    useSurveillanceRealtime(handleSurveillanceUpdate);
+  useSurveillanceRealtime(handleSurveillanceUpdate);
 
   useEffect(() => {
     void fetchData();
@@ -153,10 +151,6 @@ export default function AccidentReports() {
       <div className="w-full relative font-sans">
         {/* LOCATION BAR */}
         <LocationBar />
-        <div className="px-4 pt-4">
-          <SurveillanceLiveSummary lanes={surveillanceLanes} connected={surveillanceConnected} />
-        </div>
-
         {/* MAP MODAL */}
         {isMapOpen && (
           <div className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/80 backdrop-blur-sm">
