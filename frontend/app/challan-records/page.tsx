@@ -46,6 +46,8 @@ import {
 } from '@/components/challans/ChallanDetailModal';
 import { VehicleChallanModal } from '@/components/challans/VehicleChallanModal';
 import { IssueChallanModal } from '@/components/challans/IssueChallanModal';
+import SurveillanceLiveSummary from '@/components/SurveillanceLiveSummary';
+import { useSurveillanceRealtime } from '@/hooks/useSurveillanceRealtime';
 
 type SelectedVehicleType = Exclude<LogVehicleTypeFilter, 'All'>;
 
@@ -151,7 +153,7 @@ export default function ChallanRecords() {
   ]);
 
   const fetchChallanData = useCallback(
-    async (loadMode: 'initial' | 'table' | 'section') => {
+    async (loadMode: 'initial' | 'table' | 'section' | 'realtime') => {
       if (loadMode === 'section') {
         setSectionRefreshing(true);
       } else if (loadMode === 'table') {
@@ -223,6 +225,13 @@ export default function ChallanRecords() {
   const handleRefresh = () => {
     fetchChallanData('section');
   };
+
+  const handleSurveillanceUpdate = useCallback(() => {
+    if (hasInitiallyLoaded.current) void fetchChallanData('realtime');
+  }, [fetchChallanData]);
+
+  const { lanes: surveillanceLanes, connected: surveillanceConnected } =
+    useSurveillanceRealtime(handleSurveillanceUpdate);
 
   const toggleViolationFilter = (key: keyof typeof violationFilters) => {
     setViolationFilters((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -348,6 +357,12 @@ export default function ChallanRecords() {
 
         <div className={sectionBusy ? 'pointer-events-none select-none' : undefined}>
           <LocationBar />
+          <div className="px-4 pt-4">
+            <SurveillanceLiveSummary lanes={surveillanceLanes} connected={surveillanceConnected} />
+            <p className="mt-2 text-xs text-[#9aa0a6]">
+              Camera detections update live here. Challans still require a verified vehicle plate and violation record.
+            </p>
+          </div>
 
           {/* Compact Live KPI Ribbon */}
           <div className="grid grid-cols-2 md:grid-cols-5 border-b border-[#3c4043] bg-[#131314]">

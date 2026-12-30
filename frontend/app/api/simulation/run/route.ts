@@ -29,6 +29,7 @@ export async function POST(request: Request) {
         path: '/api/simulation/traffic-count',
         maxAge: 0,
       })
+      failure.cookies.set({ name: 'signalx_onnx_owner', value: '', httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/api/simulation/', maxAge: 0 })
       return failure
     }
 
@@ -55,6 +56,7 @@ export async function POST(request: Request) {
       signalSimulationRunning: payload?.signalSimulationRunning ?? false,
       error: payload?.error ?? null,
       inferenceMode: payload?.inferenceMode ?? configuredMode,
+      browserInferenceOwner: configuredMode === 'browser',
     })
     result.cookies.set({
       name: 'signalx_onnx_run',
@@ -63,6 +65,15 @@ export async function POST(request: Request) {
       secure: process.env.NODE_ENV === 'production',
       sameSite: 'strict',
       path: '/api/simulation/traffic-count',
+      maxAge: configuredMode === 'browser' ? 24 * 60 * 60 : 0,
+    })
+    result.cookies.set({
+      name: 'signalx_onnx_owner',
+      value: configuredMode === 'browser' ? '1' : '',
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'strict',
+      path: '/api/simulation/',
       maxAge: configuredMode === 'browser' ? 24 * 60 * 60 : 0,
     })
     return result

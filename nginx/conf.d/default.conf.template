@@ -35,6 +35,11 @@ server {
         proxy_set_header Host $host;
     }
 
+    # Worker-only endpoint; keep internal surveillance ingestion off the public API.
+    location ^~ /api/internal/ {
+        return 404;
+    }
+
     # Backend REST API
     location /api/ {
         proxy_pass http://backend:3001;

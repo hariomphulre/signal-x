@@ -71,6 +71,11 @@ class BrowserTrafficUpdate(BaseModel):
     token: str = Field(min_length=32, max_length=128)
     partition: int = Field(ge=1, le=4)
     count: int = Field(ge=0, le=10000)
+    vehicleTypes: Dict[str, int] = Field(default_factory=dict)
+    accidentCount: int = Field(default=0, ge=0, le=1000)
+    accidentConfidence: float = Field(default=0, ge=0, le=1)
+    ambulanceCount: int = Field(default=0, ge=0, le=1000)
+    ambulanceConfidence: float = Field(default=0, ge=0, le=1)
 
 
 @dataclass
@@ -100,6 +105,7 @@ class ProcessManager:
         self._inference_mode = "server"
         self._browser_run_token: Optional[str] = None
         self._browser_last_update: Dict[int, float] = {}
+        self._last_surveillance_publish: Dict[int, float] = {}
 
     def signal_simulation_running(self) -> bool:
         with self._lock:
@@ -739,6 +745,7 @@ class ProcessManager:
                 self._inference_mode = req.inferenceMode
                 self._browser_run_token = secrets.token_urlsafe(32) if req.inferenceMode == "browser" else None
                 self._browser_last_update = {}
+                self._last_surveillance_publish = {}
 
             try:
                 for partition in range(1, 5):
@@ -761,7 +768,10 @@ class ProcessManager:
             ).start()
             return batch_started_at
 
-    def accept_browser_traffic(self, token: str, partition: int, count: int) -> None:
+    def accept_browser_traffic(self, payload: BrowserTrafficUpdate) -> None:
+        event: Optional[Dict[str, Any]] = None
+        token = payload.token
+        partition = payload.partition
         with self._lock:
             if self._inference_mode != "browser" or not self._browser_run_token:
                 raise ValueError("The active surveillance run is not using browser ONNX inference.")
@@ -772,11 +782,34 @@ class ProcessManager:
                 raise ValueError(f"Lane {partition} stream is not running.")
 
             def apply(data: Dict[str, Any]) -> None:
-                data[f"T{partition}"] = max(0, min(10000, int(count)))
+                data[f"T{partition}"] = max(0, min(10000, int(payload.count)))
                 data[f"M{partition}"] = True
 
             update_traffic_data(apply)
-            self._browser_last_update[partition] = time.monotonic()
+            now = time.monotonic()
+            self._browser_last_update[partition] = now
+            if now - self._last_surveillance_publish.get(partition, 0.0) >= 1.0:
+                self._last_surveillance_publish[partition] = now
+                run_id = str(int((self._batch_started_at or time.time()) * 1000))
+                captured_at = int(time.time() * 1000)
+                event = {
+                    "type": "surveillance.observation",
+                    "eventId": f"{run_id}:{partition}:{captured_at // 1000}",
+                    "runId": run_id,
+                    "partition": partition,
+                    "capturedAt": captured_at,
+                    "vehicleCount": max(0, min(10000, int(payload.count))),
+                    "vehicleTypes": {
+                        str(name)[:40]: max(0, min(1000, int(value)))
+                        for name, value in list(payload.vehicleTypes.items())[:20]
+                    },
+                    "accidentCount": payload.accidentCount,
+                    "accidentConfidence": payload.accidentConfidence,
+                    "ambulanceCount": payload.ambulanceCount,
+                    "ambulanceConfidence": payload.ambulanceConfidence,
+                }
+        if event:
+            publish_surveillance_event(event)
 
     def _watch_browser_heartbeats(self, batch_id: int, cancel: threading.Event) -> None:
         while not cancel.wait(1.0):
@@ -832,6 +865,20 @@ def publish_stats(stats: Dict[str, Any]) -> None:
         redis_sync_client.publish(STATS_CHANNEL, payload)
     except Exception as exc:
         print(f"[traffic-state] Redis publish failed: {exc}", flush=True)
+
+
+def publish_surveillance_event(event: Dict[str, Any]) -> None:
+    if not redis_sync_client:
+        return
+    try:
+        redis_sync_client.xadd(
+            "surveillance:ingest",
+            {"payload": json.dumps(event, separators=(",", ":"))},
+            maxlen=20000,
+            approximate=True,
+        )
+    except Exception as exc:
+        print(f"[surveillance] event publish failed: {exc}", flush=True)
 
 
 def _normalize_status_response(raw: Dict[str, object]) -> Dict[str, object]:
@@ -901,7 +948,7 @@ def run_simulation(req: RunRequest) -> Dict[str, object]:
 @app.post("/simulation/traffic-count")
 def browser_traffic_count(payload: BrowserTrafficUpdate) -> Dict[str, bool]:
     try:
-        manager.accept_browser_traffic(payload.token, payload.partition, payload.count)
+        manager.accept_browser_traffic(payload)
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc)) from exc
     except ValueError as exc:

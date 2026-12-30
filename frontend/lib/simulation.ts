@@ -24,6 +24,7 @@ export interface SimulationStatusResponse {
   signalSimulationRunning?: boolean
   error?: string | null
   inferenceMode?: 'server' | 'browser'
+  browserInferenceOwner?: boolean
 }
 
 function enrichPartitionStatus(

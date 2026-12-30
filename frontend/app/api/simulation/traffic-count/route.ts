@@ -12,7 +12,16 @@ export async function POST(request: NextRequest) {
     const response = await fetch(`${ML_SERVICE_URL}/simulation/traffic-count`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token, partition: payload.partition, count: payload.count }),
+      body: JSON.stringify({
+        token,
+        partition: payload.partition,
+        count: payload.count,
+        vehicleTypes: payload.vehicleTypes,
+        accidentCount: payload.accidentCount,
+        accidentConfidence: payload.accidentConfidence,
+        ambulanceCount: payload.ambulanceCount,
+        ambulanceConfidence: payload.ambulanceConfidence,
+      }),
       cache: 'no-store',
     })
     const data = await response.json().catch(() => ({}))

@@ -1,8 +1,8 @@
-import { NextResponse } from 'next/server'
+import { NextRequest, NextResponse } from 'next/server'
 
 const ML_SERVICE_URL = process.env.ML_SERVICE_URL || 'http://localhost:8000'
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
     const response = await fetch(`${ML_SERVICE_URL}/simulation/status`, { cache: 'no-store' })
     const payload = await response.json()
@@ -33,6 +33,7 @@ export async function GET() {
       signalSimulationRunning: payload?.signalSimulationRunning ?? false,
       error: payload?.error ?? null,
       inferenceMode: payload?.inferenceMode ?? 'server',
+      browserInferenceOwner: request.cookies.get('signalx_onnx_owner')?.value === '1',
     })
   } catch (error) {
     return NextResponse.json({ error: 'Unable to fetch simulation status', details: String(error) }, { status: 500 })

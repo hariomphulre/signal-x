@@ -12,6 +12,7 @@ import {
 } from '@/lib/simulation-videos'
 import SignalLanePanel, { type LaneId } from '@/components/SignalLanePanel'
 import { IoMdRefresh } from 'react-icons/io'
+import type { SurveillanceObservation } from '@/lib/surveillance'
 
 const PANEL_BORDER = 'border-[#dadce0] dark:border-[#3c4043]'
 
@@ -59,6 +60,7 @@ interface SimulationPartitionProps {
   inferenceMode?: 'server' | 'browser'
   model?: string
   partitionError?: string
+  surveillanceObservation?: SurveillanceObservation
   simulationRunning?: boolean
   expanded?: boolean
   layoutVisible?: boolean
@@ -79,6 +81,7 @@ export default function SimulationPartition({
   inferenceMode = 'server',
   model,
   partitionError,
+  surveillanceObservation,
   simulationRunning = false,
   expanded = false,
   layoutVisible = true,
@@ -106,8 +109,7 @@ export default function SimulationPartition({
     accident: null,
     ambulance: null,
   })
-  const [inferenceCounts, setInferenceCounts] = useState<Record<DetectionSource, number>>({
-    traffic: 0,
+  const [inferenceCounts, setInferenceCounts] = useState({
     accident: 0,
     ambulance: 0,
   })
@@ -133,7 +135,7 @@ export default function SimulationPartition({
     ) {
       latestDetectionsRef.current = { traffic: [], accident: [], ambulance: [] }
       setBrowserInferenceErrors({ traffic: null, accident: null, ambulance: null })
-      setInferenceCounts({ traffic: 0, accident: 0, ambulance: 0 })
+      setInferenceCounts({ accident: 0, ambulance: 0 })
       if (overlay) {
         const context = overlay.getContext('2d')
         context?.clearRect(0, 0, overlay.width, overlay.height)
@@ -155,7 +157,7 @@ export default function SimulationPartition({
     }
 
     latestDetectionsRef.current = { traffic: [], accident: [], ambulance: [] }
-    setInferenceCounts({ traffic: 0, accident: 0, ambulance: 0 })
+    setInferenceCounts({ accident: 0, ambulance: 0 })
     setBrowserInferenceErrors({ traffic: null, accident: null, ambulance: null })
 
     const renderOverlay = () => {
@@ -191,17 +193,32 @@ export default function SimulationPartition({
             [source]: result.detections.map((detection) => ({ ...detection, source })),
           }
           renderOverlay()
-          setInferenceCounts((current) => ({
-            ...current,
-            [source]: source === 'traffic' ? result.vehicleCount : result.detections.length,
-          }))
+          if (source === 'accident' || source === 'ambulance') {
+            setInferenceCounts((current) => ({ ...current, [source]: result.detections.length }))
+          }
           setBrowserInferenceErrors((current) => ({ ...current, [source]: null }))
 
           if (source === 'traffic') {
+            const vehicleTypes: Record<string, number> = {}
+            for (const detection of result.detections) {
+              const name = detection.label.trim().slice(0, 40)
+              if (name) vehicleTypes[name] = (vehicleTypes[name] || 0) + 1
+            }
+            const latest = latestDetectionsRef.current
+            const maxConfidence = (detections: BrowserDetection[]) =>
+              detections.reduce((maximum, detection) => Math.max(maximum, detection.confidence), 0)
             const response = await fetch('/api/simulation/traffic-count', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ partition: lane, count: result.vehicleCount }),
+              body: JSON.stringify({
+                partition: lane,
+                count: result.vehicleCount,
+                vehicleTypes,
+                accidentCount: latest.accident.length,
+                accidentConfidence: maxConfidence(latest.accident),
+                ambulanceCount: latest.ambulance.length,
+                ambulanceConfidence: maxConfidence(latest.ambulance),
+              }),
               cache: 'no-store',
             })
             if (!response.ok) {
@@ -214,7 +231,9 @@ export default function SimulationPartition({
           if (cancelled) return
           latestDetectionsRef.current = { ...latestDetectionsRef.current, [source]: [] }
           renderOverlay()
-          setInferenceCounts((current) => ({ ...current, [source]: 0 }))
+          if (source === 'accident' || source === 'ambulance') {
+            setInferenceCounts((current) => ({ ...current, [source]: 0 }))
+          }
           setBrowserInferenceErrors((current) => ({
             ...current,
             [source]: error instanceof Error ? error.message : `${source} ONNX inference failed.`,
@@ -576,14 +595,6 @@ export default function SimulationPartition({
               className="pointer-events-none absolute inset-0 h-full w-full"
             />
           )}
-          {inferenceMode === 'browser' && showLiveStream && layoutVisible && (
-            <div className="absolute left-2 top-2 z-10 flex flex-wrap gap-1.5 rounded-md border border-white/10 bg-black/75 px-2 py-1 text-[10px] font-medium text-white shadow-sm">
-              <span className="text-[#33d17a]">Vehicles {inferenceCounts.traffic}</span>
-              <span className="text-[#fb923c]">Accidents {inferenceCounts.accident}</span>
-              <span className="text-[#60a5fa]">Ambulance {inferenceCounts.ambulance}</span>
-            </div>
-          )}
-
           {streamLoading && simulationRunning && !videoError && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/50 text-sm text-white px-4 text-center">
               {partitionRunning ? 'Starting live stream…' : 'Starting camera pipeline…'}
@@ -635,22 +646,35 @@ export default function SimulationPartition({
             <SignalLanePanel lane={lane} state={state} compact />
           </div>
           <div className="flex flex-col items-center justify-center gap-3 shrink-0">
-            {EMERGENCY_ICONS.map(({ label, Icon }) => (
+            {EMERGENCY_ICONS.map(({ label, Icon }) => {
+              const observationIsFresh = Boolean(surveillanceObservation && Date.now() - surveillanceObservation.capturedAt < 10_000)
+              const active = label === 'Accident'
+                ? inferenceCounts.accident > 0 || (observationIsFresh && (surveillanceObservation?.accidentCount ?? 0) > 0)
+                : label === 'Ambulance'
+                  ? inferenceCounts.ambulance > 0 || (observationIsFresh && (surveillanceObservation?.ambulanceCount ?? 0) > 0)
+                  : false
+              const activeClass = label === 'Accident'
+                ? 'border-[#f28b82]/70 bg-[#f28b82]/15 shadow-[0_0_14px_rgba(242,139,130,0.32)]'
+                : 'border-[#8ab4f8]/70 bg-[#8ab4f8]/15 shadow-[0_0_14px_rgba(138,180,248,0.32)]'
+              const iconClass = label === 'Accident' ? 'text-[#f28b82]' : 'text-[#8ab4f8]'
+              return (
               <button
                 key={label}
                 type="button"
                 disabled
                 aria-label={label}
-                className={`group relative flex items-center justify-center rounded-xl border p-2 ${PANEL_BORDER} cursor-default`}
+                aria-pressed={active}
+                className={`group relative flex items-center justify-center rounded-xl border p-2 transition-colors ${PANEL_BORDER} cursor-default ${active ? activeClass : ''}`}
               >
-                <Icon className="w-5 h-5 text-[#9aa0a6] dark:text-[#80868b]" />
+                <Icon className={`w-5 h-5 ${active ? iconClass : 'text-[#9aa0a6] dark:text-[#80868b]'}`} />
                 <span
                   className={`pointer-events-none absolute left-full ml-2 z-10 whitespace-nowrap rounded px-2 py-0.5 text-[12px] font-medium text-[#202124] dark:text-[#e8eaed] bg-white dark:bg-black border opacity-0 transition-opacity group-hover:opacity-100 ${PANEL_BORDER}`}
                 >
                   {label}
                 </span>
               </button>
-            ))}
+              )
+            })}
           </div>
         </div>
       </div>

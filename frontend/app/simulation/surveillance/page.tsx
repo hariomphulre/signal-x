@@ -24,9 +24,29 @@ import LocationBar from '@/components/LocationBar'
 import dynamic from 'next/dynamic'
 import { useLocationFilter } from '@/context/LocationFilterContext'
 import { MAP_SIGNALS } from '@/map/MapData';
+import { useSurveillanceRealtime } from '@/hooks/useSurveillanceRealtime'
 
 const LANES: LaneId[] = [1, 2, 3, 4]
-const CAMERA_LAYOUT_STORAGE_KEY = 'signal-x-surveillance-camera-layout'
+const CAMERA_LAYOUT_STORAGE_KEY = 'signal-x-surveillance-camera-layout-v2'
+const DEFAULT_SURVEILLANCE_VIDEOS: Record<LaneId, string> = {
+  1: 'video98.mp4',
+  2: 'video97.mp4',
+  3: 'video96.mp4',
+  4: 'video99.mp4',
+}
+
+function getSurveillanceVideoDefaults(
+  videos: SimulationVideo[],
+  fallback: Record<LaneId, string>
+): Record<LaneId, string> {
+  const available = new Set(videos.map((video) => video.file))
+  return {
+    1: available.has(DEFAULT_SURVEILLANCE_VIDEOS[1]) ? DEFAULT_SURVEILLANCE_VIDEOS[1] : fallback[1],
+    2: available.has(DEFAULT_SURVEILLANCE_VIDEOS[2]) ? DEFAULT_SURVEILLANCE_VIDEOS[2] : fallback[2],
+    3: available.has(DEFAULT_SURVEILLANCE_VIDEOS[3]) ? DEFAULT_SURVEILLANCE_VIDEOS[3] : fallback[3],
+    4: available.has(DEFAULT_SURVEILLANCE_VIDEOS[4]) ? DEFAULT_SURVEILLANCE_VIDEOS[4] : fallback[4],
+  }
+}
 
 const DynamicMap = dynamic(() => import('@/components/RealMap'), { 
   ssr: false, 
@@ -35,6 +55,7 @@ const DynamicMap = dynamic(() => import('@/components/RealMap'), {
 
 export default function SimulationPage() {
   const { isMapOpen,isLocked, setIsMapOpen, pathSegments, handleMapPinClick } = useLocationFilter();
+  const { lanes: surveillanceLanes } = useSurveillanceRealtime()
 
   const [state, setState] = useState<TrafficState | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -54,6 +75,7 @@ export default function SimulationPage() {
   const [isStopping, setIsStopping] = useState(false)
   const [isPause, setIsPause] = useState(false)
   const [inferenceMode, setInferenceMode] = useState<'server' | 'browser'>('browser')
+  const [browserInferenceOwner, setBrowserInferenceOwner] = useState(false)
   const [streamStatus, setStreamStatus] = useState<Record<LaneId, SimulationPartitionStatus>>({
     1: { running: false },
     2: { running: false },
@@ -140,12 +162,7 @@ export default function SimulationPage() {
 
         if (!cancelled) {
           setAvailableVideos(videos)
-          setVideoByLane({
-            1: defaults[1],
-            2: defaults[2],
-            3: defaults[3],
-            4: defaults[4],
-          })
+          setVideoByLane(getSurveillanceVideoDefaults(videos, defaults))
           setIsLoading(false)
         }
       } catch (err) {
@@ -170,6 +187,7 @@ export default function SimulationPage() {
         setError(status.error || null)
         setWsUrl(status.wsUrl || null)
         setInferenceMode(status.inferenceMode || 'server')
+        setBrowserInferenceOwner(Boolean(status.browserInferenceOwner))
         setStreamStatus({
           1: partitionStatus[1] || { running: false },
           2: partitionStatus[2] || { running: false },
@@ -252,6 +270,7 @@ export default function SimulationPage() {
 
       setWsUrl(response.wsUrl || null)
       setInferenceMode(response.inferenceMode || 'server')
+      setBrowserInferenceOwner(Boolean(response.browserInferenceOwner))
       setIsRunning(true)
       setTrafficLiveSnapshot(null)
 
@@ -278,6 +297,7 @@ export default function SimulationPage() {
       setError(startError instanceof Error ? startError.message : 'Unable to start simulation pipelines')
       setIsRunning(false)
       setIsStarting(false)
+      setBrowserInferenceOwner(false)
       setStartupAccepted(false)
       setLockedVideos(null)
     }
@@ -334,6 +354,7 @@ export default function SimulationPage() {
       setError(failure)
       setIsRunning(false)
       setIsStarting(false)
+      setBrowserInferenceOwner(false)
       setStartupAccepted(false)
       setIsPause(false)
       setLockedVideos(null)
@@ -361,6 +382,7 @@ export default function SimulationPage() {
     try {
       await stopSimulation()
       setIsRunning(false)
+      setBrowserInferenceOwner(false)
       setIsPause(false)
       setLockedVideos(null)
       setWsUrl(null)
@@ -472,18 +494,15 @@ export default function SimulationPage() {
 
       if (results[1].status === 'fulfilled' && !isRunning) {
         const defaults = results[1].value
-        setVideoByLane({
-          1: defaults[1],
-          2: defaults[2],
-          3: defaults[3],
-          4: defaults[4],
-        })
+        const videos = results[0].status === 'fulfilled' ? results[0].value : []
+        setVideoByLane(getSurveillanceVideoDefaults(videos, defaults))
       }
 
       if (results[2].status === 'fulfilled') {
         const status = results[2].value
         setWsUrl(status.wsUrl || null)
         setInferenceMode(status.inferenceMode || 'server')
+        setBrowserInferenceOwner(Boolean(status.browserInferenceOwner))
         const nextStatus = applyStreamStatus(status.status || {})
         const hasRunning = LANES.some((lane) => nextStatus[lane]?.running)
         setIsStarting(Boolean(status.starting))
@@ -716,9 +735,10 @@ export default function SimulationPage() {
                     streamUrl={streamStatus[lane].streamReady ? streamStatus[lane].streamUrl : undefined}
                     streamStartedAt={streamStatus[lane].startedAt}
                     partitionError={streamStatus[lane].error}
+                    surveillanceObservation={surveillanceLanes[lane]}
                     partitionRunning={Boolean(streamStatus[lane].running && streamStatus[lane].streamReady)}
                     simulationRunning={isRunning || isStarting}
-                    inferenceMode={inferenceMode}
+                    inferenceMode={browserInferenceOwner ? inferenceMode : 'server'}
                     model={streamStatus[lane].model}
                     layoutVisible={visibleLanes.includes(lane)}
                     expanded={visibleLanes.length === 1 && visibleLanes.includes(lane)}

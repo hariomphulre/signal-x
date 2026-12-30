@@ -22,6 +22,7 @@ export async function POST() {
       path: '/api/simulation/traffic-count',
       maxAge: 0,
     })
+    result.cookies.set({ name: 'signalx_onnx_owner', value: '', httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'strict', path: '/api/simulation/', maxAge: 0 })
     return result
   } catch (error) {
     return NextResponse.json({ error: 'Unable to stop simulation', details: String(error) }, { status: 500 })

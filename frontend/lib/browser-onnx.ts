@@ -316,8 +316,7 @@ export function drawDetections(
         : '#33d17a'
     context.strokeStyle = color
     context.strokeRect(x, y, boxWidth, boxHeight)
-    const source = detection.source ? `${detection.source.toUpperCase()} · ` : ''
-    const label = `${source}${detection.label} ${Math.round(detection.confidence * 100)}%`
+    const label = `${detection.label} ${Math.round(detection.confidence * 100)}%`
     const labelWidth = context.measureText(label).width + 10
     context.fillStyle = `${color}e8`
     context.fillRect(x, Math.max(0, y - 20), labelWidth, 19)

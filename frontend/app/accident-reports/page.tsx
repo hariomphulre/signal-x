@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { FiX, FiAlertTriangle, FiMapPin, FiClock, FiVideo } from 'react-icons/fi';
 import { getAccidents, getAccidentStats, type Accident, type AccidentStats } from '@/lib/api';
@@ -13,6 +13,8 @@ const DynamicMap = dynamic(() => import('@/components/RealMap'), {
   loading: () => <div className="flex-1 flex items-center justify-center bg-[#0a0a0a] text-[#8AB4F8] font-mono animate-pulse">Initializing Satellite Uplink...</div> 
 });
 import { IoMdRefresh } from 'react-icons/io';
+import SurveillanceLiveSummary from '@/components/SurveillanceLiveSummary';
+import { useSurveillanceRealtime } from '@/hooks/useSurveillanceRealtime';
 
 export default function AccidentReports() {
   const { isMapOpen, setIsMapOpen, pathSegments, handleMapPinClick } = useLocationFilter();
@@ -30,39 +32,41 @@ export default function AccidentReports() {
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
+  const hasLoaded = useRef(false);
   const PAGE_SIZE = 50;
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        setError(null);
-        
-        const params: Record<string, unknown> = {
-          page,
-          limit: PAGE_SIZE,
-        };
-
-        if (severityFilter !== 'all') params.severity = severityFilter;
-
-        const [accidentsResponse, statsResponse] = await Promise.all([
-          getAccidents(params),
-          getAccidentStats(),
-        ]);
-
-        setAllReports(accidentsResponse.data || []);
-        setTotal(accidentsResponse.total || 0);
-        setStats(statsResponse);
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to fetch accidents');
-        console.error('Error fetching accidents:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
+  const fetchData = useCallback(async () => {
+    if (!hasLoaded.current) setLoading(true);
+    try {
+      setError(null);
+      const params: Record<string, unknown> = { page, limit: PAGE_SIZE };
+      if (severityFilter !== 'all') params.severity = severityFilter;
+      const [accidentsResponse, statsResponse] = await Promise.all([
+        getAccidents(params),
+        getAccidentStats(),
+      ]);
+      setAllReports(accidentsResponse.data || []);
+      setTotal(accidentsResponse.total || 0);
+      setStats(statsResponse);
+      hasLoaded.current = true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch accidents');
+      console.error('Error fetching accidents:', err);
+    } finally {
+      setLoading(false);
+    }
   }, [page, severityFilter]);
+
+  const handleSurveillanceUpdate = useCallback(() => {
+    if (hasLoaded.current) void fetchData();
+  }, [fetchData]);
+
+  const { lanes: surveillanceLanes, connected: surveillanceConnected } =
+    useSurveillanceRealtime(handleSurveillanceUpdate);
+
+  useEffect(() => {
+    void fetchData();
+  }, [fetchData]);
 
   useEffect(() => {
     setFilteredReports(allReports);
@@ -91,6 +95,8 @@ export default function AccidentReports() {
         <div className="group flex items-center gap-1 px-2 mr-3 justify-center hover:bg-[#202124] rounded-sm transition-all">
           <IoMdRefresh className="h-5 w-5 text-[#669DF6] group-hover:text-[#AECBFA]"></IoMdRefresh>
           <button 
+            type="button"
+            onClick={() => void fetchData()}
             className="py-1 font-medium transition-all text-[#669DF6] group-hover:text-[#AECBFA] shadow-lg"
             >
             Refresh
@@ -112,6 +118,8 @@ export default function AccidentReports() {
         <div className="group flex items-center gap-1 px-2 mr-3 justify-center hover:bg-[#202124] rounded-sm transition-all">
           <IoMdRefresh className="h-5 w-5 text-[#669DF6] group-hover:text-[#AECBFA]"></IoMdRefresh>
           <button 
+            type="button"
+            onClick={() => void fetchData()}
             className="py-1 font-medium transition-all text-[#669DF6] group-hover:text-[#AECBFA] shadow-lg"
             >
             Refresh
@@ -133,6 +141,8 @@ export default function AccidentReports() {
         <div className="group flex items-center gap-1 px-2 mr-3 justify-center hover:bg-[#202124] rounded-sm transition-all">
           <IoMdRefresh className="h-5 w-5 text-[#669DF6] group-hover:text-[#AECBFA]"></IoMdRefresh>
           <button 
+            type="button"
+            onClick={() => void fetchData()}
             className="py-1 font-medium transition-all text-[#669DF6] group-hover:text-[#AECBFA] shadow-lg"
             >
             Refresh
@@ -143,6 +153,9 @@ export default function AccidentReports() {
       <div className="w-full relative font-sans">
         {/* LOCATION BAR */}
         <LocationBar />
+        <div className="px-4 pt-4">
+          <SurveillanceLiveSummary lanes={surveillanceLanes} connected={surveillanceConnected} />
+        </div>
 
         {/* MAP MODAL */}
         {isMapOpen && (

@@ -54,6 +54,8 @@ import { buildAnalyticsTrafficData } from '@/lib/analyticsTrafficData';
 import { toPng } from "html-to-image";
 import CityAnalytics from '@/components/analytics/dashboards/CityAnalytics';
 import NationalAnalytics from '@/components/analytics/dashboards/NationalAnalytics';
+import SurveillanceLiveSummary from '@/components/SurveillanceLiveSummary';
+import { useSurveillanceRealtime } from '@/hooks/useSurveillanceRealtime';
 // Generate high-resolution mock data (every 15 seconds)
 const generateDenseData = () => {
   const data = [];
@@ -310,6 +312,7 @@ export default function Analytics() {
   const [error, setError] = useState<string | null>(null);
   const [usingDemoData, setUsingDemoData] = useState(false);
   const [contentRefreshKey, setContentRefreshKey] = useState(0);
+  const { lanes: surveillanceLanes, connected: surveillanceConnected } = useSurveillanceRealtime();
 
   const fetchAnalytics = useCallback(async (loadMode: 'initial' | 'section') => {
     if (loadMode === 'section') {
@@ -574,6 +577,11 @@ export default function Analytics() {
 
         <div className={sectionRefreshing ? 'pointer-events-none select-none' : undefined}>
           <LocationBar />
+          <SurveillanceLiveSummary
+            lanes={surveillanceLanes}
+            connected={surveillanceConnected}
+            className="mx-4 mt-4"
+          />
 
         {error && hasInitiallyLoaded.current && !sectionRefreshing && (
           <div className="mx-4 mt-4 px-4 py-3 rounded-md border border-[#d93025]/40 bg-[#d93025]/10 text-[#f28b82] text-sm">
