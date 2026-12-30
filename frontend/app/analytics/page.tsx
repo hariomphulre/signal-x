@@ -287,8 +287,10 @@ export default function Analytics() {
   const [error, setError] = useState<string | null>(null);
   const [usingDemoData, setUsingDemoData] = useState(false);
   const [contentRefreshKey, setContentRefreshKey] = useState(0);
+  const analyticsRequestId = useRef(0);
 
   const fetchAnalytics = useCallback(async (loadMode: 'initial' | 'section') => {
+    const requestId = ++analyticsRequestId.current;
     if (loadMode === 'section') {
       setSectionRefreshing(true);
     }
@@ -308,6 +310,10 @@ export default function Analytics() {
       getSpeedDistribution(),
       getTrafficState(),
     ]);
+
+    // Multiple surveillance events can arrive while a previous read is still
+    // running. Only the newest snapshot may update dashboard state.
+    if (requestId !== analyticsRequestId.current) return;
 
     const analyticsResults = results.slice(0, 5);
     const failed = analyticsResults.filter((r) => r.status === 'rejected');
@@ -342,7 +348,7 @@ export default function Analytics() {
   }, []);
 
   const handleSurveillanceUpdate = useCallback(() => {
-    if (hasInitiallyLoaded.current) void fetchAnalytics('initial');
+    void fetchAnalytics('initial');
   }, [fetchAnalytics]);
 
   useSurveillanceRealtime(handleSurveillanceUpdate);

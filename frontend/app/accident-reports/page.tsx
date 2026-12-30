@@ -32,9 +32,11 @@ export default function AccidentReports() {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const hasLoaded = useRef(false);
+  const reportsRequestId = useRef(0);
   const PAGE_SIZE = 50;
 
   const fetchData = useCallback(async () => {
+    const requestId = ++reportsRequestId.current;
     if (!hasLoaded.current) setLoading(true);
     try {
       setError(null);
@@ -44,20 +46,22 @@ export default function AccidentReports() {
         getAccidents(params),
         getAccidentStats(),
       ]);
+      if (requestId !== reportsRequestId.current) return;
       setAllReports(accidentsResponse.data || []);
       setTotal(accidentsResponse.total || 0);
       setStats(statsResponse);
       hasLoaded.current = true;
     } catch (err) {
+      if (requestId !== reportsRequestId.current) return;
       setError(err instanceof Error ? err.message : 'Failed to fetch accidents');
       console.error('Error fetching accidents:', err);
     } finally {
-      setLoading(false);
+      if (requestId === reportsRequestId.current) setLoading(false);
     }
   }, [page, severityFilter]);
 
   const handleSurveillanceUpdate = useCallback(() => {
-    if (hasLoaded.current) void fetchData();
+    void fetchData();
   }, [fetchData]);
 
   useSurveillanceRealtime(handleSurveillanceUpdate);

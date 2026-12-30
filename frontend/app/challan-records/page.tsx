@@ -101,6 +101,7 @@ export default function ChallanRecords() {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const hasInitiallyLoaded = useRef(false);
+  const challanRequestId = useRef(0);
   const PAGE_SIZE = 50;
 
   const {
@@ -153,6 +154,7 @@ export default function ChallanRecords() {
 
   const fetchChallanData = useCallback(
     async (loadMode: 'initial' | 'table' | 'section' | 'realtime') => {
+      const requestId = ++challanRequestId.current;
       if (loadMode === 'section') {
         setSectionRefreshing(true);
       } else if (loadMode === 'table') {
@@ -184,19 +186,23 @@ export default function ChallanRecords() {
           getChallanStats(filterParams as Parameters<typeof getChallanStats>[0]),
         ]);
 
+        if (requestId !== challanRequestId.current) return;
         setChallans(challansResponse.data || []);
         setTotal(challansResponse.total || 0);
         setStats(statsResponse);
         hasInitiallyLoaded.current = true;
       } catch (err) {
+        if (requestId !== challanRequestId.current) return;
         setError(err instanceof Error ? err.message : 'Failed to fetch challan records');
         console.error('Error fetching challans:', err);
       } finally {
-        setInitialLoading(false);
-        setTableLoading(false);
-        setSectionRefreshing(false);
-        if (loadMode === 'section') {
-          setContentRefreshKey((key) => key + 1);
+        if (requestId === challanRequestId.current) {
+          setInitialLoading(false);
+          setTableLoading(false);
+          setSectionRefreshing(false);
+          if (loadMode === 'section') {
+            setContentRefreshKey((key) => key + 1);
+          }
         }
       }
     },
@@ -226,7 +232,7 @@ export default function ChallanRecords() {
   };
 
   const handleSurveillanceUpdate = useCallback(() => {
-    if (hasInitiallyLoaded.current) void fetchChallanData('realtime');
+    void fetchChallanData('realtime');
   }, [fetchChallanData]);
 
   useSurveillanceRealtime(handleSurveillanceUpdate);

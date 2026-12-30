@@ -53,6 +53,7 @@ export default function Logs() {
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const hasInitiallyLoaded = useRef(false);
+  const logsRequestId = useRef(0);
   const PAGE_SIZE = 50;
 
   // --- UNIFIED LIST MANAGEMENT STATES ---
@@ -120,6 +121,7 @@ export default function Logs() {
 
   const fetchLogs = useCallback(
     async (loadMode: 'initial' | 'table' | 'section' | 'realtime') => {
+      const requestId = ++logsRequestId.current;
       if (loadMode === 'section') {
         setSectionRefreshing(true);
       } else if (loadMode === 'table') {
@@ -143,18 +145,22 @@ export default function Logs() {
         if (dateRange.to) params.to = dateRange.to;
 
         const response = await getLogs(params);
+        if (requestId !== logsRequestId.current) return;
         setAllLogs(response.data || []);
         setTotal(response.total || 0);
         hasInitiallyLoaded.current = true;
       } catch (err) {
+        if (requestId !== logsRequestId.current) return;
         setError(err instanceof Error ? err.message : 'Failed to fetch logs');
         console.error('Error fetching logs:', err);
       } finally {
-        setInitialLoading(false);
-        setTableLoading(false);
-        setSectionRefreshing(false);
-        if (loadMode === 'section') {
-          setContentRefreshKey((key) => key + 1);
+        if (requestId === logsRequestId.current) {
+          setInitialLoading(false);
+          setTableLoading(false);
+          setSectionRefreshing(false);
+          if (loadMode === 'section') {
+            setContentRefreshKey((key) => key + 1);
+          }
         }
       }
     },
@@ -172,7 +178,7 @@ export default function Logs() {
   );
 
   const handleSurveillanceUpdate = useCallback(() => {
-    if (hasInitiallyLoaded.current) void fetchLogs('realtime');
+    void fetchLogs('realtime');
   }, [fetchLogs]);
 
   useSurveillanceRealtime(handleSurveillanceUpdate);

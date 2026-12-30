@@ -24,9 +24,81 @@ export function useSurveillanceRealtime(onObservation?: (event: SurveillanceObse
     let stopped = false;
     let retryTimer: number | undefined;
     let callbackTimer: number | undefined;
+    let fallbackTimer: number | undefined;
+    let fallbackInterval: number | undefined;
     let callbackEvent: SurveillanceObservation | null = null;
     let socket: WebSocket | null = null;
     let attempt = 0;
+    let pollInProgress = false;
+    const seenEventIds = new Set<string>();
+
+    const rememberEvent = (eventId: string) => {
+      if (seenEventIds.has(eventId)) return false;
+      seenEventIds.add(eventId);
+      if (seenEventIds.size > 500) {
+        const oldest = seenEventIds.values().next().value;
+        if (oldest) seenEventIds.delete(oldest);
+      }
+      return true;
+    };
+
+    const receiveObservation = (value: unknown) => {
+      if (stopped) return;
+      if (!isObservation(value)) return;
+      const observation = value;
+      const lane = observation.partition as 1 | 2 | 3 | 4;
+      setLanes((current) => {
+        if (current[lane] && current[lane]!.capturedAt > observation.capturedAt) return current;
+        return { ...current, [lane]: observation };
+      });
+
+      if (!rememberEvent(observation.eventId)) return;
+      callbackEvent = observation;
+      if (callbackTimer === undefined) {
+        callbackTimer = window.setTimeout(() => {
+          callbackTimer = undefined;
+          if (!stopped && callbackEvent) callbackRef.current?.(callbackEvent);
+        }, 1200);
+      }
+    };
+
+    const pollRecentObservations = async () => {
+      if (stopped || pollInProgress) return;
+      const session = readAuthSession();
+      if (!session?.sessionId) return;
+      pollInProgress = true;
+      try {
+        const response = await fetch('/api/surveillance/observations?limit=50', {
+          headers: { 'X-Session-Id': session.sessionId },
+          cache: 'no-store',
+          signal: AbortSignal.timeout(5000),
+        });
+        if (!response.ok) return;
+        const payload = await response.json();
+        if (stopped || !Array.isArray(payload?.data)) return;
+        payload.data
+          .filter(isObservation)
+          .sort((left: SurveillanceObservation, right: SurveillanceObservation) => left.capturedAt - right.capturedAt)
+          .forEach(receiveObservation);
+      } catch {
+        // Keep reconnecting; the next polling interval can recover from transient DB/API failures.
+      } finally {
+        pollInProgress = false;
+      }
+    };
+
+    const startObservationPolling = (intervalMs = 5000) => {
+      if (stopped || fallbackInterval !== undefined) return;
+      void pollRecentObservations();
+      fallbackInterval = window.setInterval(() => void pollRecentObservations(), intervalMs);
+    };
+
+    const stopFallbackPolling = () => {
+      if (fallbackTimer !== undefined) window.clearTimeout(fallbackTimer);
+      fallbackTimer = undefined;
+      if (fallbackInterval !== undefined) window.clearInterval(fallbackInterval);
+      fallbackInterval = undefined;
+    };
 
     const scheduleRetry = () => {
       if (stopped || retryTimer !== undefined) return;
@@ -47,66 +119,58 @@ export function useSurveillanceRealtime(onObservation?: (event: SurveillanceObse
           method: 'POST',
           headers: { 'X-Session-Id': session.sessionId },
           cache: 'no-store',
+          signal: AbortSignal.timeout(5000),
         });
         if (!ticketResponse.ok) throw new Error(`Realtime ticket request returned ${ticketResponse.status}.`);
         const ticketPayload = await ticketResponse.json();
         if (stopped || typeof ticketPayload.ticket !== 'string') return;
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        socket = new WebSocket(`${protocol}//${window.location.host}/ws/surveillance?ticket=${encodeURIComponent(ticketPayload.ticket)}`);
+        const configuredUrl = process.env.NEXT_PUBLIC_SURVEILLANCE_WS_URL?.trim();
+        const defaultOrigin = process.env.NODE_ENV === 'development'
+          ? `${protocol}//${window.location.hostname}:8080`
+          : `${protocol}//${window.location.host}`;
+        const websocketUrl = new URL(configuredUrl || `${defaultOrigin}/ws/surveillance`);
+        websocketUrl.searchParams.set('ticket', ticketPayload.ticket);
+        socket = new WebSocket(websocketUrl.toString());
+        fallbackTimer = window.setTimeout(() => startObservationPolling(), 5000);
         socket.onopen = () => {
+          if (stopped) return;
           attempt = 0;
+          stopFallbackPolling();
+          // Reconcile periodically as well as consuming WebSocket events. Redis
+          // pub/sub is transient, while the database-backed endpoint is durable.
+          startObservationPolling(15_000);
           setConnected(true);
         };
         socket.onmessage = (message) => {
           try {
             const payload = JSON.parse(String(message.data)) as Record<string, unknown>;
             if (payload.type === 'surveillance.snapshot') {
-              if (callbackRef.current) return;
-              const next: SurveillanceLanes = {};
               if (Array.isArray(payload.lanes)) {
-                for (const lane of payload.lanes) {
-                  if (isObservation(lane)) next[lane.partition as 1 | 2 | 3 | 4] = lane;
-                }
+                payload.lanes
+                  .filter(isObservation)
+                  .sort((left: SurveillanceObservation, right: SurveillanceObservation) => left.capturedAt - right.capturedAt)
+                  .forEach(receiveObservation);
               }
-              setLanes((current) => {
-                const merged = { ...next };
-                for (const [laneKey, currentEvent] of Object.entries(current)) {
-                  const lane = Number(laneKey) as 1 | 2 | 3 | 4;
-                  if (currentEvent && (!merged[lane] || merged[lane]!.capturedAt < currentEvent.capturedAt)) {
-                    merged[lane] = currentEvent;
-                  }
-                }
-                return merged;
-              });
               return;
             }
-            if (!isObservation(payload)) return;
-            const observation = payload as SurveillanceObservation;
-            if (!callbackRef.current) {
-              setLanes((current) => {
-                const lane = observation.partition as 1 | 2 | 3 | 4;
-                if (current[lane] && current[lane]!.capturedAt > observation.capturedAt) return current;
-                return { ...current, [lane]: observation };
-              });
-            }
-            callbackEvent = observation;
-            if (callbackTimer === undefined) {
-              callbackTimer = window.setTimeout(() => {
-                callbackTimer = undefined;
-                if (callbackEvent) callbackRef.current?.(callbackEvent);
-              }, 2500);
-            }
+            receiveObservation(payload);
           } catch {
             // Ignore malformed messages and let the next valid event replace them.
           }
         };
         socket.onclose = () => {
+          if (stopped) return;
+          stopFallbackPolling();
           setConnected(false);
+          startObservationPolling();
           scheduleRetry();
         };
         socket.onerror = () => socket?.close();
       } catch {
+        if (stopped) return;
         setConnected(false);
+        startObservationPolling();
         scheduleRetry();
       }
     };
@@ -116,6 +180,7 @@ export function useSurveillanceRealtime(onObservation?: (event: SurveillanceObse
       stopped = true;
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
       if (callbackTimer !== undefined) window.clearTimeout(callbackTimer);
+      stopFallbackPolling();
       socket?.close();
     };
   }, []);

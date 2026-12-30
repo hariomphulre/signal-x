@@ -15,6 +15,7 @@ const backendApiPrefixes = [
   'auth',
   'iam',
   'sessions',
+  'surveillance',
 ] as const
 
 const nextConfig: NextConfig = {
