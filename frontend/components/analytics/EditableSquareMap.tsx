@@ -17,6 +17,7 @@ import { FiMinus, FiPlus } from 'react-icons/fi';
 import type { SquareLocation } from '@/map/squareLocations';
 import { getHeaderWayVehicleCount } from '@/lib/analyticsTrafficData';
 import { trafficVehicleCountColor } from '@/utils/mapColors';
+import { isValidCoordinate } from '@/lib/geoCoordinates';
 
 const SQUARE_ZOOM = 18;
 
@@ -31,7 +32,7 @@ function MapFocus({
 }) {
   const map = useMap();
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !isValidCoordinate(lat, lng)) return;
     map.flyTo([lat, lng], SQUARE_ZOOM, { duration: 1.2 });
   }, [lat, lng, map, enabled]);
   return null;
@@ -227,6 +228,10 @@ export default function EditableSquareMap({
   onWayDragEnd,
   onCenterDragEnd,
 }: EditableSquareMapProps) {
+  if (!isValidCoordinate(square.lat, square.lng)) {
+    return <div className="h-full w-full bg-[#0a0f14]" role="status">Map coordinates unavailable.</div>;
+  }
+
   return (
     <>
       <style>{`

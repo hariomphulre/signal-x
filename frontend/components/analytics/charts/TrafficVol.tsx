@@ -205,7 +205,7 @@ export default function TrafficVol({
           {title}
         </span>
         <div className="flex-1 w-full pointer-events-none">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
             <LineChart data={chartData}>
               {lines.map((metric) => (
                 <Line
@@ -304,7 +304,7 @@ export default function TrafficVol({
         </div>
 
         <div className="flex-1 w-full min-h-[280px]">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={1} minHeight={1} initialDimension={{ width: 1, height: 1 }}>
             <LineChart data={chartData} margin={{ top: 5, right: 30, left: 10, bottom: 0 }}>
               <CartesianGrid vertical={false} stroke="#2d3748" strokeWidth={1} />
               <XAxis

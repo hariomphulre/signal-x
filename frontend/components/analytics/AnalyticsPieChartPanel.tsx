@@ -188,7 +188,13 @@ export default function AnalyticsPieChartPanel<T extends { count: number }>({
         />
       </div>
       <div className={`flex-cols gap-4 ${isFullscreen ? 'flex-1' : ''}`}>
-        <ResponsiveContainer width="100%" height={isFullscreen ? '100%' : 300}>
+        <ResponsiveContainer
+          width="100%"
+          height={isFullscreen ? '100%' : 300}
+          minWidth={1}
+          minHeight={1}
+          initialDimension={{ width: 1, height: 1 }}
+        >
           <PieChart>
             <Pie
               data={data}

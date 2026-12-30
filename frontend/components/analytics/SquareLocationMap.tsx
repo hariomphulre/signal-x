@@ -15,6 +15,7 @@ import {
   type SquareLocation,
   type SquareWay,
 } from '@/map/squareLocations';
+import { isValidSquareLocation } from '@/lib/geoCoordinates';
 import { MdEdit } from 'react-icons/md';
 import { FiPlus, FiSave } from 'react-icons/fi';
 import { BiError } from "react-icons/bi";
@@ -380,6 +381,18 @@ export default function SquareLocationMap({
           notFound={isLocked && !loading && !square && !error}
           loading={loading}
           error={error}
+          onRetry={onRetryAnalysis}
+        />
+      </div>
+    );
+  }
+
+  if (!isValidSquareLocation(displaySquare)) {
+    return (
+      <div className="w-full flex flex-col bg-[#131314]">
+        <MapPlaceholder
+          isLocked={isLocked}
+          error="Intersection map data contains invalid coordinates."
           onRetry={onRetryAnalysis}
         />
       </div>

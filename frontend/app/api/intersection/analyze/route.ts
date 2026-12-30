@@ -19,6 +19,7 @@ import {
   setSquareCache,
   invalidateSquareCache,
 } from '@/lib/squareCache';
+import { isValidLatLng, isValidSquareLocation } from '@/lib/geoCoordinates';
 
 export const runtime = 'nodejs';
 
@@ -38,11 +39,15 @@ async function buildSquareLocation(
 
   if (!force && !forceOsm) {
     const cached = getSquareCache(signalId);
-    if (cached) return cached;
+    if (cached && isValidSquareLocation(cached)) return cached;
+    if (cached) invalidateSquareCache(signalId);
   }
 
   const signal = await resolveSignal(signalId);
   if (!signal) return null;
+  if (!isValidLatLng([signal.lat, signal.lng])) {
+    throw new Error(`Signal ${signalId} has invalid map coordinates.`);
+  }
 
   if (!forceOsm) {
     const saved = await getSavedIntersection(signalId);
@@ -82,6 +87,16 @@ async function buildSquareLocation(
     : await analyzeIntersection(signal.lat, signal.lng);
 
   const center = analyzed.center;
+  if (
+    !isValidLatLng(center) ||
+    !Array.isArray(analyzed.ways) ||
+    analyzed.ways.some((way) =>
+      !Number.isFinite(way.bearing) || way.coordinates.length < 2 ||
+      !way.coordinates.every(isValidLatLng)
+    )
+  ) {
+    throw new Error(`Intersection analysis returned invalid coordinates for ${signalId}.`);
+  }
 
   const ways = analyzed.ways.map((arm, index) => {
     const id = makeWayId(index);
@@ -109,6 +124,10 @@ async function buildSquareLocation(
     cardinalLabels: mapCardinalsToWays(ways),
     ...(('fallbackReason' in analyzed && analyzed.fallbackReason) ? { fallbackReason: analyzed.fallbackReason } : {}),
   };
+
+  if (!isValidSquareLocation(square)) {
+    throw new Error(`Intersection analysis returned invalid map geometry for ${signalId}.`);
+  }
 
   // A temporary OSM failure must not poison the cache for future requests.
   if (square.fallbackReason) invalidateSquareCache(signalId);

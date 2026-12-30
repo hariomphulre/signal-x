@@ -6,6 +6,7 @@ import React, { useEffect } from 'react';
 import { MapContainer, Marker, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { isValidCoordinate } from '@/lib/geoCoordinates';
 
 // --- Custom HTML Map Pins ---
 const createCustomIcon = (isSelected: boolean, id: string) => {
@@ -31,12 +32,13 @@ function MapController({ signals, pathSegments }: { signals: any[], pathSegments
   const map = useMap();
 
   useEffect(() => {
-    if (!signals || signals.length === 0) return;
+    if (!Array.isArray(signals) || signals.length === 0) return;
 
     // Filter signals that match the CURRENT typed path
     const matchingSignals = signals.filter((sig) => {
       // If pathSegments is empty, this returns true for all signals
-      return pathSegments.every((seg, i) => sig.path[i] === seg);
+      return isValidCoordinate(sig?.lat, sig?.lng) &&
+        Array.isArray(sig.path) && pathSegments.every((seg, i) => sig.path[i] === seg);
     });
 
     if (matchingSignals.length === 0) return;
@@ -77,7 +79,7 @@ export default function RealMap({ signals, pathSegments, onPinClick }: any) {
 
         {/* Render GPS Markers safely */}
         {signals.map((sig: any) => {
-          if (sig.lat === undefined || sig.lng === undefined) return null;
+      if (!isValidCoordinate(sig?.lat, sig?.lng) || !Array.isArray(sig.path)) return null;
           
           const isSelected = pathSegments.join('/') === sig.path.join('/');
           return (

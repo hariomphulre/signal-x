@@ -1,6 +1,7 @@
 import { promises as fs } from 'fs';
 import path from 'path';
 import type { LatLng } from '@/map/squareLocations';
+import { isValidCoordinate, isValidLatLng } from './geoCoordinates';
 
 export interface SavedSquareWay {
   id: string;
@@ -24,8 +25,37 @@ const DATA_FILE = path.join(process.cwd(), 'data', 'saved-intersections.json');
 async function readStore(): Promise<SavedIntersectionStore> {
   try {
     const raw = await fs.readFile(DATA_FILE, 'utf-8');
-    const parsed = JSON.parse(raw) as SavedIntersectionStore;
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+
+    const valid: SavedIntersectionStore = {};
+    for (const [signalId, rawSquare] of Object.entries(parsed)) {
+      if (!rawSquare || typeof rawSquare !== 'object') continue;
+      const square = rawSquare as Partial<SavedIntersection>;
+      if (
+        square.signalId !== signalId ||
+        !isValidCoordinate(square.lat, square.lng) ||
+        !Array.isArray(square.ways) ||
+        square.ways.length < 1 || square.ways.length > 8
+      ) continue;
+
+      const ways = square.ways.filter((way): way is SavedSquareWay => Boolean(
+        way && typeof way === 'object' &&
+        typeof way.id === 'string' && Number.isFinite(way.bearing) &&
+        typeof way.color === 'string' && Array.isArray(way.coordinates) &&
+        way.coordinates.length >= 2 && way.coordinates.every(isValidLatLng)
+      ));
+      if (ways.length !== square.ways.length) continue;
+
+      valid[signalId] = {
+        signalId,
+        lat: square.lat as number,
+        lng: square.lng as number,
+        ways,
+        updatedAt: typeof square.updatedAt === 'string' ? square.updatedAt : '',
+      };
+    }
+    return valid;
   } catch {
     return {};
   }
@@ -42,6 +72,16 @@ export async function getSavedIntersection(signalId: string): Promise<SavedInter
 }
 
 export async function saveIntersection(data: SavedIntersection): Promise<SavedIntersection> {
+  if (
+    !data.signalId || !isValidCoordinate(data.lat, data.lng) ||
+    data.ways.length < 1 || data.ways.length > 8 ||
+    data.ways.some((way) =>
+      !Number.isFinite(way.bearing) || way.coordinates.length < 2 ||
+      !way.coordinates.every(isValidLatLng)
+    )
+  ) {
+    throw new Error('Intersection contains invalid coordinates or geometry.');
+  }
   const store = await readStore();
   const entry: SavedIntersection = {
     ...data,

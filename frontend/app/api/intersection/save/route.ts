@@ -5,6 +5,7 @@ import { saveIntersection } from '@/lib/savedIntersections';
 import { getSignalWithCoordinates, saveSignalCoordinates } from '@/lib/mapSignalCoordinates';
 import type { LatLng, SquareLocation, SquareWay } from '@/map/squareLocations';
 import { invalidateSquareCache, setSquareCache } from '@/lib/squareCache';
+import { isValidCoordinate, isValidLatLng } from '@/lib/geoCoordinates';
 
 export const runtime = 'nodejs';
 
@@ -23,16 +24,10 @@ interface SavePayload {
 function isValidWay(way: SavePayload['ways'] extends (infer W)[] | undefined ? W : never): boolean {
   return (
     typeof way.id === 'string' &&
-    typeof way.bearing === 'number' &&
+    typeof way.bearing === 'number' && Number.isFinite(way.bearing) &&
     Array.isArray(way.coordinates) &&
     way.coordinates.length >= 2 &&
-    way.coordinates.every(
-      (coord) =>
-        Array.isArray(coord) &&
-        coord.length === 2 &&
-        typeof coord[0] === 'number' &&
-        typeof coord[1] === 'number',
-    ) &&
+    way.coordinates.every(isValidLatLng) &&
     typeof way.color === 'string'
   );
 }
@@ -47,12 +42,14 @@ export async function POST(req: NextRequest) {
 
   const { signalId, lat, lng, ways } = body;
 
-  if (!signalId || typeof lat !== 'number' || typeof lng !== 'number' || !Array.isArray(ways)) {
+  if (!signalId || !isValidCoordinate(lat, lng) || !Array.isArray(ways)) {
     return NextResponse.json(
       { error: 'signalId, lat, lng, and ways are required' },
       { status: 400 },
     );
   }
+  const validLat = lat as number;
+  const validLng = lng as number;
 
   if (ways.length < 1 || ways.length > 8) {
     return NextResponse.json({ error: 'Intersections must have 1–8 ways' }, { status: 400 });
@@ -77,8 +74,8 @@ export async function POST(req: NextRequest) {
 
   await saveIntersection({
     signalId,
-    lat,
-    lng,
+    lat: validLat,
+    lng: validLng,
     ways: normalizedWays.map(({ id, bearing, coordinates, color }) => ({
       id,
       bearing,
@@ -88,11 +85,11 @@ export async function POST(req: NextRequest) {
     updatedAt: new Date().toISOString(),
   });
 
-  const updatedCoords = await saveSignalCoordinates(signalId, lat, lng);
+  const updatedCoords = await saveSignalCoordinates(signalId, validLat, validLng);
 
   invalidateSquareCache(signalId);
 
-  const square: SquareLocation = buildSquareLocationFromSignal(signal, lat, lng, normalizedWays, {
+  const square: SquareLocation = buildSquareLocationFromSignal(signal, validLat, validLng, normalizedWays, {
     isSaved: true,
     snapped: true,
   });
