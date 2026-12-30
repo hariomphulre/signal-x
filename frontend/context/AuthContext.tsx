@@ -107,7 +107,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Auto logout + end DB session when the website/tab is closed
   useEffect(() => {
+    let closeHandled = false
     const handlePageHide = () => {
+      if (closeHandled) return
+      closeHandled = true
+
+      // Stop background surveillance when the document itself closes. Route
+      // changes do not fire pagehide, so they leave the run active.
+      void fetch('/api/simulation/stop', {
+        method: 'POST',
+        keepalive: true,
+      }).catch(() => {})
+
       const local = readAuthSession()
       const sessionId = local?.sessionId
       if (!sessionId) return

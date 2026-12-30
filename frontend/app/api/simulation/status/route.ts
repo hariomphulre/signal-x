@@ -33,6 +33,7 @@ export async function GET(request: NextRequest) {
       signalSimulationRunning: payload?.signalSimulationRunning ?? false,
       error: payload?.error ?? null,
       inferenceMode: payload?.inferenceMode ?? 'server',
+      signalCode: payload?.signalCode ?? null,
       browserInferenceOwner: request.cookies.get('signalx_onnx_owner')?.value === '1',
     })
   } catch (error) {

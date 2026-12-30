@@ -56,6 +56,7 @@ export async function POST(request: Request) {
       signalSimulationRunning: payload?.signalSimulationRunning ?? false,
       error: payload?.error ?? null,
       inferenceMode: payload?.inferenceMode ?? configuredMode,
+      signalCode: payload?.signalCode ?? null,
       browserInferenceOwner: configuredMode === 'browser',
     })
     result.cookies.set({

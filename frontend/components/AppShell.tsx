@@ -7,7 +7,7 @@ import Sidebar from '@/components/Sidebar'
 import { AuthProvider } from '@/context/AuthContext'
 import { LocationFilterProvider } from '@/context/LocationFilterContext'
 import { usePathname } from 'next/navigation'
-import React from 'react'
+import React, { useEffect, useState } from 'react'
 
 const secondaryNavItems = [
   { name: 'Analytics', path: '/analytics' },
@@ -30,6 +30,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname()
   const isLogin = pathname === '/login' || pathname.startsWith('/login/')
   const isVerification = pathname === '/verify' || pathname.startsWith('/verify/')
+  const isSurveillanceRoute =
+    pathname === '/simulation/surveillance' || pathname.startsWith('/simulation/surveillance/')
+  const [cachedSurveillancePage, setCachedSurveillancePage] = useState<React.ReactNode>(null)
+
+  // Keep the surveillance page mounted after it has been opened. Its video
+  // elements and browser inference loops continue working while another route
+  // is shown, then become visible again when the user returns.
+  useEffect(() => {
+    if (isSurveillanceRoute) setCachedSurveillancePage(children)
+  }, [children, isSurveillanceRoute])
+
+  const surveillancePage = isSurveillanceRoute ? children : cachedSurveillancePage
 
   return (
     <AuthProvider>
@@ -66,7 +78,18 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     />
                   </div>
 
-                  <main className="flex-1 overflow-y-auto">{children}</main>
+                  <main className="flex-1 overflow-y-auto">
+                    {surveillancePage && (
+                      <div
+                        key="surveillance-background"
+                        className={isSurveillanceRoute ? '' : 'hidden'}
+                        aria-hidden={!isSurveillanceRoute}
+                      >
+                        {surveillancePage}
+                      </div>
+                    )}
+                    {!isSurveillanceRoute && <div key="active-route">{children}</div>}
+                  </main>
                 </div>
               </div>
             </>

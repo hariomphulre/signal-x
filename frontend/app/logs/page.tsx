@@ -34,6 +34,7 @@ interface SavedList {
 
 export default function Logs() {
   const { isMapOpen, setIsMapOpen, pathSegments, handleMapPinClick } = useLocationFilter();
+  const signalCode = pathSegments.length >= 4 ? pathSegments[3] : undefined;
   const [allLogs, setAllLogs] = useState<Log[]>([]);
   const [selectedLog, setSelectedLog] = useState<Log | null>(null);
   const [filters, setFilters] = useState({
@@ -117,6 +118,7 @@ export default function Logs() {
     selectedDuration,
     dateRange.from,
     dateRange.to,
+    signalCode,
   ]);
 
   const fetchLogs = useCallback(
@@ -134,6 +136,7 @@ export default function Logs() {
           page,
           limit: PAGE_SIZE,
         };
+        if (signalCode) params.signalCode = signalCode;
 
         if (filters.speeding) params.speeding = true;
         if (filters.helmetless) params.helmetless = true;
@@ -174,6 +177,7 @@ export default function Logs() {
       vehicleTypeFilter,
       dateRange.from,
       dateRange.to,
+      signalCode,
     ],
   );
 
@@ -181,7 +185,7 @@ export default function Logs() {
     void fetchLogs('realtime');
   }, [fetchLogs]);
 
-  useSurveillanceRealtime(handleSurveillanceUpdate);
+  useSurveillanceRealtime(handleSurveillanceUpdate, signalCode);
 
   useEffect(() => {
     const loadMode = hasInitiallyLoaded.current ? 'table' : 'initial';

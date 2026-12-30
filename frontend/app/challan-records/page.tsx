@@ -235,7 +235,7 @@ export default function ChallanRecords() {
     void fetchChallanData('realtime');
   }, [fetchChallanData]);
 
-  useSurveillanceRealtime(handleSurveillanceUpdate);
+  useSurveillanceRealtime(handleSurveillanceUpdate, locationSignalCode);
 
   const toggleViolationFilter = (key: keyof typeof violationFilters) => {
     setViolationFilters((prev) => ({ ...prev, [key]: !prev[key] }));

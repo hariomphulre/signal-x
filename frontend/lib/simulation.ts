@@ -2,6 +2,7 @@ export type PartitionId = 1 | 2 | 3 | 4
 
 export interface RunSimulationPayload {
   partitions: Record<PartitionId, { video: string; model?: string; resolution?: string }>
+  signalCode?: string
 }
 
 export interface SimulationPartitionStatus {
@@ -25,6 +26,7 @@ export interface SimulationStatusResponse {
   error?: string | null
   inferenceMode?: 'server' | 'browser'
   browserInferenceOwner?: boolean
+  signalCode?: string | null
 }
 
 function enrichPartitionStatus(

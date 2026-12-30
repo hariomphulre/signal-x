@@ -17,6 +17,7 @@ import { useSurveillanceRealtime } from '@/hooks/useSurveillanceRealtime';
 
 export default function AccidentReports() {
   const { isMapOpen, setIsMapOpen, pathSegments, handleMapPinClick } = useLocationFilter();
+  const signalCode = pathSegments.length >= 4 ? pathSegments[3] : undefined;
   const [allReports, setAllReports] = useState<Accident[]>([]);
   const [filteredReports, setFilteredReports] = useState<Accident[]>([]);
   const [stats, setStats] = useState<AccidentStats>({
@@ -35,6 +36,10 @@ export default function AccidentReports() {
   const reportsRequestId = useRef(0);
   const PAGE_SIZE = 50;
 
+  useEffect(() => {
+    setPage(1);
+  }, [signalCode]);
+
   const fetchData = useCallback(async () => {
     const requestId = ++reportsRequestId.current;
     if (!hasLoaded.current) setLoading(true);
@@ -42,9 +47,10 @@ export default function AccidentReports() {
       setError(null);
       const params: Record<string, unknown> = { page, limit: PAGE_SIZE };
       if (severityFilter !== 'all') params.severity = severityFilter;
+      if (signalCode) params.signalCode = signalCode;
       const [accidentsResponse, statsResponse] = await Promise.all([
         getAccidents(params),
-        getAccidentStats(),
+        getAccidentStats({ signalCode }),
       ]);
       if (requestId !== reportsRequestId.current) return;
       setAllReports(accidentsResponse.data || []);
@@ -58,13 +64,13 @@ export default function AccidentReports() {
     } finally {
       if (requestId === reportsRequestId.current) setLoading(false);
     }
-  }, [page, severityFilter]);
+  }, [page, severityFilter, signalCode]);
 
   const handleSurveillanceUpdate = useCallback(() => {
     void fetchData();
   }, [fetchData]);
 
-  useSurveillanceRealtime(handleSurveillanceUpdate);
+  useSurveillanceRealtime(handleSurveillanceUpdate, signalCode);
 
   useEffect(() => {
     void fetchData();

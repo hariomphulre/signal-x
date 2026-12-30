@@ -253,6 +253,7 @@ export const getLogs = async (params?: {
   from?: string;
   to?: string;
   vehicleType?: string;
+  signalCode?: string;
 }): Promise<LogsResponse> => {
   const finalParams = {
     page: params?.page ?? 1,
@@ -356,6 +357,7 @@ export const getAccidents = async (params?: {
   page?: number;
   limit?: number;
   severity?: string;
+  signalCode?: string;
 }): Promise<AccidentsResponse> => {
   const finalParams = {
     page: params?.page ?? 1,
@@ -366,8 +368,8 @@ export const getAccidents = async (params?: {
   return response.data;
 };
 
-export const getAccidentStats = async (): Promise<AccidentStats> => {
-  const response = await axiosInstance.get('/api/accidents/stats');
+export const getAccidentStats = async (params?: { signalCode?: string }): Promise<AccidentStats> => {
+  const response = await axiosInstance.get('/api/accidents/stats', { params });
   return response.data;
 };
 
@@ -401,28 +403,28 @@ export const getAccidentMedia = async (params?: {
 };
 
 // Analytics (backend returns { data: [...] } for these endpoints)
-export const getViolations = async (): Promise<Violation[]> => {
-  const response = await axiosInstance.get('/api/analytics/violations');
+export const getViolations = async (params?: { signalCode?: string }): Promise<Violation[]> => {
+  const response = await axiosInstance.get('/api/analytics/violations', { params });
   return response.data?.data ?? [];
 };
 
-export const getVehicleTypes = async (): Promise<VehicleType[]> => {
-  const response = await axiosInstance.get('/api/analytics/vehicle-types');
+export const getVehicleTypes = async (params?: { signalCode?: string }): Promise<VehicleType[]> => {
+  const response = await axiosInstance.get('/api/analytics/vehicle-types', { params });
   return response.data?.data ?? [];
 };
 
-export const getHourlyTraffic = async (params?: { from?: string; to?: string }): Promise<HourlyTraffic[]> => {
+export const getHourlyTraffic = async (params?: { from?: string; to?: string; signalCode?: string }): Promise<HourlyTraffic[]> => {
   const response = await axiosInstance.get('/api/analytics/hourly-traffic', { params });
   return response.data?.data ?? [];
 };
 
-export const getSpeedDistribution = async (): Promise<SpeedDistribution[]> => {
-  const response = await axiosInstance.get('/api/analytics/speed-distribution');
+export const getSpeedDistribution = async (params?: { signalCode?: string }): Promise<SpeedDistribution[]> => {
+  const response = await axiosInstance.get('/api/analytics/speed-distribution', { params });
   return response.data?.data ?? [];
 };
 
-export const getStats = async (): Promise<AnalyticsStats> => {
-  const response = await axiosInstance.get('/api/analytics/stats');
+export const getStats = async (params?: { signalCode?: string }): Promise<AnalyticsStats> => {
+  const response = await axiosInstance.get('/api/analytics/stats', { params });
   return response.data;
 };
 
@@ -537,10 +539,20 @@ export interface TrafficState {
   [key: string]: boolean | number;
 }
 
-export const getTrafficState = async (): Promise<TrafficState> => {
+export const getTrafficState = async (signalCode?: string): Promise<TrafficState> => {
   const response = await fetch('/api/simulation/traffic-state', { cache: 'no-store' });
   if (!response.ok) throw new Error('Unable to fetch signal state');
-  return (await response.json()) ?? {};
+  const trafficState = (await response.json()) ?? {};
+  if (!signalCode) return trafficState;
+
+  const statusResponse = await fetch('/api/simulation/status', { cache: 'no-store' });
+  if (!statusResponse.ok) return {};
+  const simulationStatus = await statusResponse.json();
+  if (
+    simulationStatus?.signalSimulationRunning !== true ||
+    String(simulationStatus?.signalCode ?? '').toUpperCase() !== signalCode.toUpperCase()
+  ) return {};
+  return trafficState;
 };
 
 // ── IAM & Sessions ────────────────────────────────────────────────────────────

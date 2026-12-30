@@ -3,6 +3,7 @@ export interface SurveillanceObservation {
   eventId: string;
   runId: string;
   partition: number;
+  signalCode?: string | null;
   capturedAt: number;
   vehicleCount: number;
   vehicleTypes: Record<string, number>;

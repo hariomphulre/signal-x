@@ -266,6 +266,7 @@ export default function Analytics() {
   };
 
   const { isMapOpen, setIsMapOpen, pathSegments, handleMapPinClick, isLocked } = useLocationFilter();
+  const signalCode = pathSegments.length >= 4 ? pathSegments[3] : undefined;
   const { square, analyticsWays, loading: squareLoading, error: squareError, updateSquare, retryAnalysis, applySavedCoordinates, mapSignals } = useSquareLocation();
 
   const [violationsData, setViolationsData] = useState<Violation[]>([]);
@@ -303,12 +304,12 @@ export default function Analytics() {
     const hourlyFrom = new Date(hourlyTo.getTime() - 7 * 24 * 60 * 60 * 1000);
 
     const results = await Promise.allSettled([
-      getStats(),
-      getViolations(),
-      getVehicleTypes(),
-      getHourlyTraffic({ from: hourlyFrom.toISOString(), to: hourlyTo.toISOString() }),
-      getSpeedDistribution(),
-      getTrafficState(),
+      getStats({ signalCode }),
+      getViolations({ signalCode }),
+      getVehicleTypes({ signalCode }),
+      getHourlyTraffic({ from: hourlyFrom.toISOString(), to: hourlyTo.toISOString(), signalCode }),
+      getSpeedDistribution({ signalCode }),
+      getTrafficState(signalCode),
     ]);
 
     // Multiple surveillance events can arrive while a previous read is still
@@ -345,13 +346,13 @@ export default function Analytics() {
     if (loadMode === 'section') {
       setContentRefreshKey((key) => key + 1);
     }
-  }, []);
+  }, [signalCode]);
 
   const handleSurveillanceUpdate = useCallback(() => {
     void fetchAnalytics('initial');
   }, [fetchAnalytics]);
 
-  useSurveillanceRealtime(handleSurveillanceUpdate);
+  useSurveillanceRealtime(handleSurveillanceUpdate, signalCode);
 
   useEffect(() => {
     fetchAnalytics('initial');
@@ -622,7 +623,7 @@ export default function Analytics() {
 
         {usingDemoData && !sectionRefreshing && (
           <p className="mx-4 mt-4 text-sm text-[#ea8600] dark:text-[#fdd663]">
-            Some charts could not be loaded. Showing available data (demo mode may be active if the database is offline).
+            Some analytics sources could not be loaded. Showing data returned by the available sources.
           </p>
         )}
 

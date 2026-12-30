@@ -24,6 +24,7 @@ import LocationBar from '@/components/LocationBar'
 import dynamic from 'next/dynamic'
 import { useLocationFilter } from '@/context/LocationFilterContext'
 import { MAP_SIGNALS } from '@/map/MapData';
+import { getSignalIdFromPath } from '@/map/squareLocations';
 import { useSurveillanceRealtime } from '@/hooks/useSurveillanceRealtime'
 
 const LANES: LaneId[] = [1, 2, 3, 4]
@@ -260,6 +261,7 @@ export default function SimulationPage() {
       setLockedVideos(locked)
 
       const response = await runSimulation({
+        signalCode: getSignalIdFromPath(pathSegments) ?? undefined,
         partitions: {
           1: { video: locked[1] },
           2: { video: locked[2] },
@@ -301,7 +303,7 @@ export default function SimulationPage() {
       setStartupAccepted(false)
       setLockedVideos(null)
     }
-  }, [isRunning, videoByLane, applyStreamStatus])
+  }, [isRunning, videoByLane, applyStreamStatus, pathSegments])
 
   useEffect(() => {
     if (!isStarting || !startupAccepted) return

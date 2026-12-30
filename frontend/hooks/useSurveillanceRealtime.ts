@@ -14,11 +14,16 @@ function isObservation(value: unknown): value is SurveillanceObservation {
     typeof event.capturedAt === 'number';
 }
 
-export function useSurveillanceRealtime(onObservation?: (event: SurveillanceObservation) => void) {
+export function useSurveillanceRealtime(
+  onObservation?: (event: SurveillanceObservation) => void,
+  signalCode?: string,
+) {
   const [lanes, setLanes] = useState<SurveillanceLanes>({});
   const [connected, setConnected] = useState(false);
   const callbackRef = useRef(onObservation);
+  const signalCodeRef = useRef<string | null>(signalCode?.trim().toUpperCase() || null);
   callbackRef.current = onObservation;
+  signalCodeRef.current = signalCode?.trim().toUpperCase() || null;
 
   useEffect(() => {
     let stopped = false;
@@ -46,6 +51,8 @@ export function useSurveillanceRealtime(onObservation?: (event: SurveillanceObse
       if (stopped) return;
       if (!isObservation(value)) return;
       const observation = value;
+      const selectedSignal = signalCodeRef.current;
+      if (selectedSignal && observation.signalCode?.toUpperCase() !== selectedSignal) return;
       const lane = observation.partition as 1 | 2 | 3 | 4;
       setLanes((current) => {
         if (current[lane] && current[lane]!.capturedAt > observation.capturedAt) return current;
@@ -68,7 +75,10 @@ export function useSurveillanceRealtime(onObservation?: (event: SurveillanceObse
       if (!session?.sessionId) return;
       pollInProgress = true;
       try {
-        const response = await fetch('/api/surveillance/observations?limit=50', {
+        const selectedSignal = signalCodeRef.current;
+        const query = new URLSearchParams({ limit: '50' });
+        if (selectedSignal) query.set('signalCode', selectedSignal);
+        const response = await fetch(`/api/surveillance/observations?${query.toString()}`, {
           headers: { 'X-Session-Id': session.sessionId },
           cache: 'no-store',
           signal: AbortSignal.timeout(5000),
