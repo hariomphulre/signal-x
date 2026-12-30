@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getMockResponse } from '@/src/data/mock-responses';
-import { isDbConnectionError, shouldUseMockOnDbError } from '@/src/lib/db-errors';
+import {
+  isDbConnectionError,
+  isDbSchemaError,
+  shouldUseMockOnDbError,
+} from '@/src/lib/db-errors';
 
 /**
  * Adapter to convert Express-style controllers to Next.js API route handlers
@@ -17,6 +21,7 @@ export async function handleRequest(
   handler: ExpressHandler,
   params: Record<string, string> = {}
 ) {
+  const hasLiveJunctionScope = Boolean(request.nextUrl.searchParams.get('signalCode')?.trim());
   try {
     // Convert NextRequest to Express-like request object
     const body = ['POST', 'PATCH', 'PUT', 'DELETE'].includes(request.method)
@@ -69,7 +74,10 @@ export async function handleRequest(
 
     // If error occurred via next(), return error response (or dev mock data)
     if (errorOccurred) {
-      if (shouldUseMockOnDbError() && isDbConnectionError(errorData)) {
+      if (
+        !hasLiveJunctionScope && shouldUseMockOnDbError() &&
+        (isDbConnectionError(errorData) || isDbSchemaError(errorData))
+      ) {
         const mock = getMockResponse(
           request.nextUrl.pathname,
           request.nextUrl.searchParams
@@ -117,7 +125,10 @@ export async function handleRequest(
 
     return NextResponse.json(responseData, { status: statusCode });
   } catch (error) {
-    if (shouldUseMockOnDbError() && isDbConnectionError(error)) {
+    if (
+      !hasLiveJunctionScope && shouldUseMockOnDbError() &&
+      (isDbConnectionError(error) || isDbSchemaError(error))
+    ) {
       const mock = getMockResponse(
         request.nextUrl.pathname,
         request.nextUrl.searchParams

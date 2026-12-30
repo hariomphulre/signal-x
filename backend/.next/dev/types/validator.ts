@@ -358,6 +358,15 @@ type RouteHandlerConfig<Route extends AppRouteHandlerRoutes = AppRouteHandlerRou
   type __Unused = __Check
 }
 
+// Validate ../../../app/api/internal/surveillance/ingest/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/internal/surveillance/ingest">> = Specific
+  const handler = {} as typeof import("../../../app/api/internal/surveillance/ingest/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
 // Validate ../../../app/api/logs/route.ts
 {
   type __IsExpected<Specific extends RouteHandlerConfig<"/api/logs">> = Specific
@@ -389,6 +398,24 @@ type RouteHandlerConfig<Route extends AppRouteHandlerRoutes = AppRouteHandlerRou
 {
   type __IsExpected<Specific extends RouteHandlerConfig<"/api/signals/state">> = Specific
   const handler = {} as typeof import("../../../app/api/signals/state/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../app/api/surveillance/observations/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/surveillance/observations">> = Specific
+  const handler = {} as typeof import("../../../app/api/surveillance/observations/route.js")
+  type __Check = __IsExpected<typeof handler>
+  // @ts-ignore
+  type __Unused = __Check
+}
+
+// Validate ../../../app/api/surveillance/ws-ticket/route.ts
+{
+  type __IsExpected<Specific extends RouteHandlerConfig<"/api/surveillance/ws-ticket">> = Specific
+  const handler = {} as typeof import("../../../app/api/surveillance/ws-ticket/route.js")
   type __Check = __IsExpected<typeof handler>
   // @ts-ignore
   type __Unused = __Check

@@ -9,6 +9,8 @@ import {
 } from '@/src/controllers/Analytics.controller';
 import { handleRequest } from '@/app/lib/handler-adapter';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }

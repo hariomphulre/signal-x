@@ -14,7 +14,12 @@ const cacheWrapper =
   async (req, res, next) => {
     try {
       const redis = getRedis();
-      const cacheKey = cacheKeyFn(req.query as Record<string, string>);
+      const query = req.query as Record<string, string>;
+      const cacheKey = cacheKeyFn(query);
+      // Junction-scoped surveillance data changes continuously. Keep a very
+      // short shared cache window so concurrent dashboards stay fresh without
+      // forcing every connected device to run the same aggregates at once.
+      const cacheTtl = query.signalCode ? 1 : ttl;
 
       // Try to get from cache first
       if (redis) {
@@ -37,8 +42,8 @@ const cacheWrapper =
       // Cache the result
       if (redis) {
         try {
-          await redis.setex(cacheKey, ttl, JSON.stringify(result));
-          console.log(`💾 Cache SET: ${cacheKey} (TTL: ${ttl}s)`);
+          await redis.setex(cacheKey, cacheTtl, JSON.stringify(result));
+          console.log(`💾 Cache SET: ${cacheKey} (TTL: ${cacheTtl}s)`);
         } catch (cacheErr) {
           console.warn('⚠️ Cache write error:', (cacheErr as Error).message);
           // Still return the result even if cache write fails
@@ -53,19 +58,19 @@ const cacheWrapper =
 
 // Cache key generators
 const violationsCacheKey = (q: Record<string, string>) =>
-  `analytics:violations:${q.from || 'all'}:${q.to || 'all'}`;
+  `analytics:violations:${q.signalCode || 'all'}:${q.from || 'all'}:${q.to || 'all'}`;
 
 const vehicleTypesCacheKey = (q: Record<string, string>) =>
-  `analytics:vehicleTypes:${q.from || 'all'}:${q.to || 'all'}`;
+  `analytics:vehicleTypes:${q.signalCode || 'all'}:${q.from || 'all'}:${q.to || 'all'}`;
 
 const hourlyTrafficCacheKey = (q: Record<string, string>) =>
-  `analytics:hourlyTraffic:${q.from || 'all'}:${q.to || 'all'}`;
+  `analytics:hourlyTraffic:${q.signalCode || 'all'}:${q.from || 'all'}:${q.to || 'all'}`;
 
 const speedDistribCacheKey = (q: Record<string, string>) =>
-  `analytics:speedDistrib:${q.from || 'all'}:${q.to || 'all'}`;
+  `analytics:speedDistrib:${q.signalCode || 'all'}:${q.from || 'all'}:${q.to || 'all'}`;
 
 const hotspotsCacheKey = (q: Record<string, string>) =>
-  `analytics:hotspots:${q.from || 'all'}:${q.to || 'all'}`;
+  `analytics:hotspots:${q.signalCode || 'all'}:${q.from || 'all'}:${q.to || 'all'}`;
 
 // Cached analytics endpoints
 export const getViolations = cacheWrapper(
@@ -99,10 +104,12 @@ export const getHotspots = cacheWrapper(
 );
 
 // Stats endpoint - with cache (slightly longer TTL as stats change less frequently)
-export const getStats: Handler = async (_req, res, next) => {
+export const getStats: Handler = async (req, res, next) => {
   try {
     const redis = getRedis();
-    const cacheKey = 'analytics:stats';
+    const query = req.query as Record<string, string>;
+    const cacheKey = `analytics:stats:${query.signalCode || 'all'}`;
+    const cacheTtl = query.signalCode ? 1 : CACHE_TTL.stats;
 
     // Try cache first
     if (redis) {
@@ -119,13 +126,13 @@ export const getStats: Handler = async (_req, res, next) => {
     }
 
     // Fetch from database
-    const result = await AnalyticsModel.getStats();
+    const result = await AnalyticsModel.getStats(query);
 
     // Cache it for 2 minutes (stats change less frequently)
     if (redis) {
       try {
-        await redis.setex(cacheKey, CACHE_TTL.stats, JSON.stringify(result));
-        console.log(`💾 Cache SET: stats (TTL: ${CACHE_TTL.stats}s)`);
+        await redis.setex(cacheKey, cacheTtl, JSON.stringify(result));
+        console.log(`💾 Cache SET: stats (TTL: ${cacheTtl}s)`);
       } catch (cacheErr) {
         console.warn('⚠️ Cache write error:', (cacheErr as Error).message);
       }

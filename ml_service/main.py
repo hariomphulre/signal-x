@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import re
 import secrets
 import signal
 import shutil
@@ -65,6 +66,7 @@ class PartitionRunConfig(BaseModel):
 class RunRequest(BaseModel):
     partitions: Dict[int, PartitionRunConfig] = Field(default_factory=dict)
     inferenceMode: Literal["server", "browser"] = "server"
+    signalCode: Optional[str] = Field(default=None, max_length=30)
 
 
 class BrowserTrafficUpdate(BaseModel):
@@ -72,6 +74,11 @@ class BrowserTrafficUpdate(BaseModel):
     partition: int = Field(ge=1, le=4)
     count: int = Field(ge=0, le=10000)
     vehicleTypes: Dict[str, int] = Field(default_factory=dict)
+    trackerSessionId: Optional[str] = Field(default=None, min_length=1, max_length=120)
+    trackedVehicleTotals: Dict[str, int] = Field(default_factory=dict)
+    # Kept for compatibility with browser clients deployed before tracker sessions.
+    newVehicleCount: int = Field(default=0, ge=0, le=10000)
+    newVehicleTypes: Dict[str, int] = Field(default_factory=dict)
     accidentCount: int = Field(default=0, ge=0, le=1000)
     accidentConfidence: float = Field(default=0, ge=0, le=1)
     ambulanceCount: int = Field(default=0, ge=0, le=1000)
@@ -103,9 +110,14 @@ class ProcessManager:
         self._batch_start_lock = threading.Lock()
         self._batch_worker_lock = threading.Lock()
         self._inference_mode = "server"
+        self._signal_code: Optional[str] = None
         self._browser_run_token: Optional[str] = None
         self._browser_last_update: Dict[int, float] = {}
         self._last_surveillance_publish: Dict[int, float] = {}
+        self._pending_new_vehicle_count: Dict[int, int] = {}
+        self._pending_new_vehicle_types: Dict[int, Dict[str, int]] = {}
+        self._pending_surveillance_events: Dict[int, Dict[str, Any]] = {}
+        self._browser_tracker_totals: Dict[str, Dict[str, int]] = {}
 
     def signal_simulation_running(self) -> bool:
         with self._lock:
@@ -387,6 +399,7 @@ class ProcessManager:
                 "starting": self._run_in_progress,
                 "error": self._batch_error,
                 "inferenceMode": self._inference_mode,
+                "signalCode": self._signal_code,
             }
 
     def pause_partition(self, partition: int) -> None:
@@ -465,7 +478,12 @@ class ProcessManager:
                     self._partition_errors.clear()
                     self._batch_cancel = None
                     self._browser_run_token = None
+                    self._signal_code = None
                     self._browser_last_update = {}
+                    self._pending_new_vehicle_count = {}
+                    self._pending_new_vehicle_types = {}
+                    self._pending_surveillance_events = {}
+                    self._browser_tracker_totals = {}
                     self._inference_mode = "server"
 
     @staticmethod
@@ -650,6 +668,10 @@ class ProcessManager:
             self._batch_error = message
             self._run_in_progress = False
             self._browser_run_token = None
+            self._pending_new_vehicle_count = {}
+            self._pending_new_vehicle_types = {}
+            self._pending_surveillance_events = {}
+            self._browser_tracker_totals = {}
             for partition in range(1, 5):
                 self._partition_errors.setdefault(partition, message)
 
@@ -721,6 +743,9 @@ class ProcessManager:
     def start_simulation_batch(self, req: RunRequest) -> float:
         """Start four lane pipelines, then start signals after all four HLS streams are ready."""
         self._validate_batch(req)
+        signal_code = req.signalCode.strip().upper() if req.signalCode else None
+        if signal_code and not re.fullmatch(r"[A-Z0-9_-]{2,30}", signal_code):
+            raise ValueError("Signal code is invalid.")
         with self._batch_start_lock:
             with self._lock:
                 active = self._run_in_progress or bool(
@@ -743,9 +768,14 @@ class ProcessManager:
                 self._run_in_progress = True
                 self._batch_cancel = cancel
                 self._inference_mode = req.inferenceMode
+                self._signal_code = signal_code
                 self._browser_run_token = secrets.token_urlsafe(32) if req.inferenceMode == "browser" else None
                 self._browser_last_update = {}
                 self._last_surveillance_publish = {}
+                self._pending_new_vehicle_count = {}
+                self._pending_new_vehicle_types = {}
+                self._pending_surveillance_events = {}
+                self._browser_tracker_totals = {}
 
             try:
                 for partition in range(1, 5):
@@ -788,28 +818,83 @@ class ProcessManager:
             update_traffic_data(apply)
             now = time.monotonic()
             self._browser_last_update[partition] = now
-            if now - self._last_surveillance_publish.get(partition, 0.0) >= 1.0:
+            delta_types: Dict[str, int] = {}
+            if payload.trackerSessionId:
+                tracker_key = f"{partition}:{payload.trackerSessionId}"
+                previous_totals = self._browser_tracker_totals.setdefault(tracker_key, {})
+                for name, raw_total in list(payload.trackedVehicleTotals.items())[:20]:
+                    safe_name = str(name)[:40]
+                    current_total = max(0, min(1000000, int(raw_total)))
+                    previous_total = previous_totals.get(safe_name, 0)
+                    if current_total > previous_total:
+                        delta_types[safe_name] = current_total - previous_total
+                        previous_totals[safe_name] = current_total
+            else:
+                for name, value in list(payload.newVehicleTypes.items())[:20]:
+                    safe_name = str(name)[:40]
+                    safe_count = max(0, min(1000, int(value)))
+                    if safe_name and safe_count:
+                        delta_types[safe_name] = safe_count
+
+            pending_count = (
+                sum(delta_types.values())
+                if payload.trackerSessionId
+                else max(0, min(10000, int(payload.newVehicleCount)))
+            )
+            self._pending_new_vehicle_count[partition] = min(
+                10000,
+                self._pending_new_vehicle_count.get(partition, 0) + pending_count,
+            )
+            pending_types = self._pending_new_vehicle_types.setdefault(partition, {})
+            for safe_name, safe_count in delta_types.items():
+                if safe_name and safe_count:
+                    pending_types[safe_name] = min(10000, pending_types.get(safe_name, 0) + safe_count)
+
+            minimum_interval = 0.5 if payload.accidentCount > 0 or payload.ambulanceCount > 0 else 1.0
+            if now - self._last_surveillance_publish.get(partition, 0.0) >= minimum_interval:
                 self._last_surveillance_publish[partition] = now
-                run_id = str(int((self._batch_started_at or time.time()) * 1000))
-                captured_at = int(time.time() * 1000)
-                event = {
-                    "type": "surveillance.observation",
-                    "eventId": f"{run_id}:{partition}:{captured_at // 1000}",
-                    "runId": run_id,
-                    "partition": partition,
-                    "capturedAt": captured_at,
-                    "vehicleCount": max(0, min(10000, int(payload.count))),
-                    "vehicleTypes": {
-                        str(name)[:40]: max(0, min(1000, int(value)))
-                        for name, value in list(payload.vehicleTypes.items())[:20]
-                    },
-                    "accidentCount": payload.accidentCount,
-                    "accidentConfidence": payload.accidentConfidence,
-                    "ambulanceCount": payload.ambulanceCount,
-                    "ambulanceConfidence": payload.ambulanceConfidence,
-                }
+                event = self._pending_surveillance_events.get(partition)
+                if event is None:
+                    run_id = str(int((self._batch_started_at or time.time()) * 1000))
+                    captured_at = int(time.time() * 1000)
+                    event = {
+                        "type": "surveillance.observation",
+                        "eventId": f"{run_id}:{partition}:{captured_at}",
+                        "runId": run_id,
+                        "partition": partition,
+                        "signalCode": self._signal_code,
+                        "capturedAt": captured_at,
+                        "vehicleCount": max(0, min(10000, int(payload.count))),
+                        "vehicleTypes": {
+                            str(name)[:40]: max(0, min(1000, int(value)))
+                            for name, value in list(payload.vehicleTypes.items())[:20]
+                        },
+                        "newVehicleCount": self._pending_new_vehicle_count.get(partition, 0),
+                        "newVehicleTypes": dict(self._pending_new_vehicle_types.get(partition, {})),
+                        "accidentCount": payload.accidentCount,
+                        "accidentConfidence": payload.accidentConfidence,
+                        "ambulanceCount": payload.ambulanceCount,
+                        "ambulanceConfidence": payload.ambulanceConfidence,
+                    }
+                    self._pending_surveillance_events[partition] = event
         if event:
-            publish_surveillance_event(event)
+            if publish_surveillance_event(event):
+                with self._lock:
+                    current_run_id = str(int((self._batch_started_at or time.time()) * 1000))
+                    pending_event = self._pending_surveillance_events.get(partition)
+                    if current_run_id == event["runId"] and pending_event and pending_event["eventId"] == event["eventId"]:
+                        self._pending_surveillance_events.pop(partition, None)
+                        self._pending_new_vehicle_count[partition] = max(
+                            0,
+                            self._pending_new_vehicle_count.get(partition, 0) - int(event["newVehicleCount"]),
+                        )
+                        current_types = self._pending_new_vehicle_types.get(partition, {})
+                        for name, count in event["newVehicleTypes"].items():
+                            remaining = max(0, current_types.get(name, 0) - int(count))
+                            if remaining:
+                                current_types[name] = remaining
+                            else:
+                                current_types.pop(name, None)
 
     def _watch_browser_heartbeats(self, batch_id: int, cancel: threading.Event) -> None:
         while not cancel.wait(1.0):
@@ -867,9 +952,9 @@ def publish_stats(stats: Dict[str, Any]) -> None:
         print(f"[traffic-state] Redis publish failed: {exc}", flush=True)
 
 
-def publish_surveillance_event(event: Dict[str, Any]) -> None:
+def publish_surveillance_event(event: Dict[str, Any]) -> bool:
     if not redis_sync_client:
-        return
+        return False
     try:
         redis_sync_client.xadd(
             "surveillance:ingest",
@@ -877,8 +962,10 @@ def publish_surveillance_event(event: Dict[str, Any]) -> None:
             maxlen=20000,
             approximate=True,
         )
+        return True
     except Exception as exc:
         print(f"[surveillance] event publish failed: {exc}", flush=True)
+        return False
 
 
 def _normalize_status_response(raw: Dict[str, object]) -> Dict[str, object]:
@@ -941,6 +1028,7 @@ def run_simulation(req: RunRequest) -> Dict[str, object]:
         "signalSimulationRunning": status["signalSimulationRunning"],
         "error": status["error"],
         "inferenceMode": status["inferenceMode"],
+        "signalCode": status["signalCode"],
         "browserRunToken": manager.browser_run_token(),
     }
 
@@ -986,6 +1074,7 @@ def simulation_status() -> Dict[str, object]:
         "starting": status["starting"],
         "error": status["error"],
         "inferenceMode": status["inferenceMode"],
+        "signalCode": status["signalCode"],
     }
 
 

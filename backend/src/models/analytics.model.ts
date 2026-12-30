@@ -11,6 +11,7 @@ import {
 interface DateRangeQuery {
   from?: string;
   to?:   string;
+  signalCode?: string;
 }
 
 // Build a WHERE clause from optional date range
@@ -18,7 +19,8 @@ function buildDateFilter(
   from: string | undefined,
   to:   string | undefined,
   col:  string,
-  startIdx: number
+  startIdx: number,
+  signalCode?: string
 ): { clause: string; values: string[]; nextIdx: number } {
   const conditions: string[] = [];
   const values: string[]     = [];
@@ -26,6 +28,10 @@ function buildDateFilter(
 
   if (from) { conditions.push(`${col} >= $${idx++}`); values.push(from); }
   if (to)   { conditions.push(`${col} <= $${idx++}`); values.push(to); }
+  if (signalCode) {
+    conditions.push(`UPPER(COALESCE(signal_code, '')) = UPPER($${idx++})`);
+    values.push(signalCode.trim());
+  }
 
   return {
     clause:  conditions.length ? `WHERE ${conditions.join(' AND ')}` : '',
@@ -55,7 +61,7 @@ const LOCATION_COORDS: Record<string, { lat: number; lng: number }> = {
 export class AnalyticsModel {
   // GET /analytics/violations
   static async getViolations(query: DateRangeQuery): Promise<{ data: NameCount[] }> {
-    const { clause, values } = buildDateFilter(query.from, query.to, 'detected_at', 1);
+    const { clause, values } = buildDateFilter(query.from, query.to, 'detected_at', 1, query.signalCode);
 
     interface Row {
       'Helmet-less': string;
@@ -86,12 +92,21 @@ export class AnalyticsModel {
 
   // GET /analytics/vehicle-types
   static async getVehicleTypes(query: DateRangeQuery): Promise<{ data: NameCount[] }> {
-    const { clause, values } = buildDateFilter(query.from, query.to, 'detected_at', 1);
+    const { clause, values } = buildDateFilter(query.from, query.to, 'detected_at', 1, query.signalCode);
 
     const { rows } = await pool.query<{ name: string; count: string }>(
-      `SELECT vehicle_type AS name, COUNT(*) AS count
-       FROM vehicle_logs ${clause}
-       GROUP BY vehicle_type
+      `WITH detected_types AS (
+         SELECT vehicle_type AS name, 1::bigint AS count, detected_at, signal_code
+         FROM vehicle_logs
+         UNION ALL
+         SELECT type_entry.key AS name, type_entry.value::bigint AS count, observation.captured_at AS detected_at,
+                observation.signal_code
+         FROM surveillance_observations observation
+         CROSS JOIN LATERAL jsonb_each_text(observation.new_vehicle_types) AS type_entry(key, value)
+       )
+       SELECT name, SUM(count) AS count
+       FROM detected_types ${clause}
+       GROUP BY name
        ORDER BY count DESC`,
       values
     );
@@ -101,20 +116,77 @@ export class AnalyticsModel {
 
   // GET /analytics/hourly-traffic
   static async getHourlyTraffic(query: DateRangeQuery): Promise<{ data: HourlyTraffic[] }> {
-    const { clause, values } = buildDateFilter(query.from, query.to, 'detected_at', 1);
+    const { clause, values } = buildDateFilter(query.from, query.to, 'detected_at', 1, query.signalCode);
 
-    const { rows } = await pool.query<{ hour: string; vehicles: string; violations: string }>(
-      `SELECT
-         TO_CHAR(DATE_TRUNC('hour', detected_at), 'HH24:MI') AS hour,
-         COUNT(*) AS vehicles,
-         SUM(CASE
-           WHEN speed > 60
-             OR (vehicle_type = 'Bike' AND helmet_status = FALSE)
-             OR red_light_cross = TRUE
-             OR (vehicle_type = 'Bike' AND tripling = TRUE)
-           THEN 1 ELSE 0
-         END) AS violations
-       FROM vehicle_logs ${clause}
+    const { rows } = await pool.query<{
+      hour: string;
+      bucket_start: Date | string;
+      vehicles: string;
+      violations: string;
+      lane1: string;
+      lane2: string;
+      lane3: string;
+      lane4: string;
+      speed: string;
+      helmet: string;
+      tripling: string;
+      red_light: string;
+      accident_events: string;
+      ambulance_events: string;
+    }>(
+      `WITH surveillance_activity AS (
+         SELECT observation.*,
+           LAG(accident_count) OVER (PARTITION BY run_id, lane ORDER BY captured_at, observation_id) AS previous_accident_count,
+           LAG(ambulance_count) OVER (PARTITION BY run_id, lane ORDER BY captured_at, observation_id) AS previous_ambulance_count,
+           LAG(captured_at) OVER (PARTITION BY run_id, lane ORDER BY captured_at, observation_id) AS previous_captured_at
+         FROM surveillance_observations observation
+       ),
+       hourly_detections AS (
+         SELECT detected_at, 1::bigint AS vehicles,
+           CASE WHEN speed > 60 OR (vehicle_type = 'Bike' AND helmet_status = FALSE)
+             OR red_light_cross = TRUE OR (vehicle_type = 'Bike' AND tripling = TRUE)
+             THEN 1::bigint ELSE 0::bigint END AS violations,
+           NULL::smallint AS lane,
+           CASE WHEN speed > 60 THEN 1::bigint ELSE 0::bigint END AS speed_violations,
+           CASE WHEN vehicle_type = 'Bike' AND helmet_status = FALSE THEN 1::bigint ELSE 0::bigint END AS helmet_violations,
+           CASE WHEN vehicle_type = 'Bike' AND tripling = TRUE THEN 1::bigint ELSE 0::bigint END AS tripling_violations,
+           CASE WHEN red_light_cross = TRUE THEN 1::bigint ELSE 0::bigint END AS red_light_violations,
+           0::bigint AS accident_events,
+           0::bigint AS ambulance_events,
+           signal_code
+         FROM vehicle_logs
+         UNION ALL
+         SELECT captured_at AS detected_at, new_vehicle_count::bigint AS vehicles,
+           0::bigint AS violations, lane,
+           0::bigint AS speed_violations, 0::bigint AS helmet_violations,
+           0::bigint AS tripling_violations, 0::bigint AS red_light_violations,
+           CASE WHEN accident_count > 0 AND (
+             COALESCE(previous_accident_count, 0) = 0
+             OR captured_at - previous_captured_at > INTERVAL '5 seconds'
+           ) THEN 1::bigint ELSE 0::bigint END AS accident_events,
+           CASE WHEN ambulance_count > 0 AND (
+             COALESCE(previous_ambulance_count, 0) = 0
+             OR captured_at - previous_captured_at > INTERVAL '5 seconds'
+           ) THEN 1::bigint ELSE 0::bigint END AS ambulance_events,
+           signal_code
+         FROM surveillance_activity
+       )
+       SELECT
+         TO_CHAR(DATE_TRUNC('hour', detected_at), 'MM-DD HH24:MI') AS hour,
+         DATE_TRUNC('hour', detected_at) AS bucket_start,
+         SUM(vehicles) AS vehicles,
+         SUM(violations) AS violations,
+         COALESCE(SUM(vehicles) FILTER (WHERE lane = 1), 0) AS lane1,
+         COALESCE(SUM(vehicles) FILTER (WHERE lane = 2), 0) AS lane2,
+         COALESCE(SUM(vehicles) FILTER (WHERE lane = 3), 0) AS lane3,
+         COALESCE(SUM(vehicles) FILTER (WHERE lane = 4), 0) AS lane4,
+         SUM(speed_violations) AS speed,
+         SUM(helmet_violations) AS helmet,
+         SUM(tripling_violations) AS tripling,
+         SUM(red_light_violations) AS red_light,
+         SUM(accident_events) AS accident_events,
+         SUM(ambulance_events) AS ambulance_events
+       FROM hourly_detections ${clause}
        GROUP BY DATE_TRUNC('hour', detected_at)
        ORDER BY DATE_TRUNC('hour', detected_at)`,
       values
@@ -123,15 +195,30 @@ export class AnalyticsModel {
     return {
       data: rows.map((r) => ({
         hour:       r.hour,
+        bucketStart: r.bucket_start instanceof Date ? r.bucket_start.toISOString() : new Date(r.bucket_start).toISOString(),
         vehicles:   parseInt(r.vehicles),
         violations: parseInt(r.violations),
+        laneCounts: {
+          1: parseInt(r.lane1 ?? '0'),
+          2: parseInt(r.lane2 ?? '0'),
+          3: parseInt(r.lane3 ?? '0'),
+          4: parseInt(r.lane4 ?? '0'),
+        },
+        violationCounts: {
+          speed: parseInt(r.speed ?? '0'),
+          helmet: parseInt(r.helmet ?? '0'),
+          tripling: parseInt(r.tripling ?? '0'),
+          redLight: parseInt(r.red_light ?? '0'),
+        },
+        accidentEvents: parseInt(r.accident_events ?? '0'),
+        ambulanceEvents: parseInt(r.ambulance_events ?? '0'),
       })),
     };
   }
 
   // GET /analytics/speed-distribution
   static async getSpeedDistribution(query: DateRangeQuery): Promise<{ data: SpeedRange[] }> {
-    const { clause, values } = buildDateFilter(query.from, query.to, 'detected_at', 1);
+    const { clause, values } = buildDateFilter(query.from, query.to, 'detected_at', 1, query.signalCode);
 
     interface SpeedRow {
       '0-20':   string;
@@ -168,28 +255,50 @@ export class AnalyticsModel {
   }
 
   // GET /analytics/stats - Optimized to use single query
-  static async getStats(): Promise<AnalyticsStats> {
+  static async getStats(query: DateRangeQuery = {}): Promise<AnalyticsStats> {
     const { rows } = await pool.query<{
       total: string;
       violations: string;
       helmetless: string;
       tripling: string;
       redLightCross: string;
+      accidents: string;
+      activeAmbulances: string;
     }>(`
+      WITH all_traffic AS (
+        SELECT 1::bigint AS vehicles, speed, vehicle_type, helmet_status, red_light_cross, tripling,
+               signal_code
+        FROM vehicle_logs
+        UNION ALL
+        SELECT new_vehicle_count::bigint AS vehicles, NULL::numeric AS speed, NULL::text AS vehicle_type,
+          NULL::boolean AS helmet_status, FALSE AS red_light_cross, FALSE AS tripling, signal_code
+        FROM surveillance_observations
+      )
       SELECT
-        COUNT(*) AS total,
-        SUM(CASE
+        COALESCE(SUM(vehicles), 0) AS total,
+        COALESCE(SUM(CASE
           WHEN speed > 60
             OR (vehicle_type = 'Bike' AND helmet_status = FALSE)
             OR red_light_cross = TRUE
             OR (vehicle_type = 'Bike' AND tripling = TRUE)
           THEN 1 ELSE 0
-        END) AS violations,
-        SUM(CASE WHEN vehicle_type = 'Bike' AND helmet_status = FALSE THEN 1 ELSE 0 END) AS helmetless,
-        SUM(CASE WHEN vehicle_type = 'Bike' AND tripling = TRUE THEN 1 ELSE 0 END) AS tripling,
-        SUM(CASE WHEN red_light_cross = TRUE THEN 1 ELSE 0 END) AS redLightCross
-      FROM vehicle_logs
-    `);
+        END), 0) AS violations,
+        COALESCE(SUM(CASE WHEN vehicle_type = 'Bike' AND helmet_status = FALSE THEN 1 ELSE 0 END), 0) AS helmetless,
+        COALESCE(SUM(CASE WHEN vehicle_type = 'Bike' AND tripling = TRUE THEN 1 ELSE 0 END), 0) AS tripling,
+        COALESCE(SUM(CASE WHEN red_light_cross = TRUE THEN 1 ELSE 0 END), 0) AS redLightCross,
+        (SELECT COUNT(*) FROM accidents
+         WHERE $1::text IS NULL OR UPPER(COALESCE(signal_code, '')) = UPPER($1)) AS accidents,
+        (SELECT COALESCE(SUM(ambulance_count), 0)
+         FROM (
+           SELECT DISTINCT ON (lane) ambulance_count
+           FROM surveillance_observations
+           WHERE captured_at >= NOW() - INTERVAL '10 seconds'
+             AND ($1::text IS NULL OR UPPER(COALESCE(signal_code, '')) = UPPER($1))
+           ORDER BY lane, captured_at DESC, observation_id DESC
+         ) AS latest_lane_observations) AS "activeAmbulances"
+      FROM all_traffic
+      WHERE $1::text IS NULL OR UPPER(COALESCE(signal_code, '')) = UPPER($1)
+    `, [query.signalCode?.trim() || null]);
 
     const row = rows[0];
     return {
@@ -198,12 +307,14 @@ export class AnalyticsModel {
       helmetless:      parseInt(row.helmetless ?? '0'),
       tripling:        parseInt(row.tripling ?? '0'),
       redLightCross:   parseInt(row.redLightCross ?? '0'),
+      totalAccidents:  parseInt(row.accidents ?? '0'),
+      activeAmbulances: parseInt(row.activeAmbulances ?? '0'),
     };
   }
 
   // GET /analytics/hotspots
   static async getHotspots(query: DateRangeQuery): Promise<{ data: Hotspot[] }> {
-    const { clause, values } = buildDateFilter(query.from, query.to, 'detected_at', 1);
+    const { clause, values } = buildDateFilter(query.from, query.to, 'detected_at', 1, query.signalCode);
 
     const violationFilter = `speed > 60
         OR (vehicle_type = 'Bike' AND helmet_status = FALSE)

@@ -11,7 +11,11 @@ export async function GET(request: NextRequest) {
   }
   try {
     const requestedLimit = Number(request.nextUrl.searchParams.get('limit') || 50);
-    const data = await SurveillanceModel.getRecent(requestedLimit);
+    const requestedSignalCode = request.nextUrl.searchParams.get('signalCode')?.trim().toUpperCase();
+    if (requestedSignalCode && !/^[A-Z0-9_-]{2,30}$/.test(requestedSignalCode)) {
+      return NextResponse.json({ error: 'Signal code is invalid.' }, { status: 400 });
+    }
+    const data = await SurveillanceModel.getRecent(requestedLimit, requestedSignalCode);
     return NextResponse.json({ data, total: data.length });
   } catch (error) {
     console.error('Surveillance observations query failed:', error);

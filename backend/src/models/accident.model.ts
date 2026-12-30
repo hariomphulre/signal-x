@@ -8,10 +8,15 @@ import {
   PaginationQuery,
 } from '../types';
 
-const formatId = (n: number): string => `ACC-${String(n).padStart(4, '0')}`;
+const formatId = (value: string | number): string => {
+  const raw = String(value);
+  if (/^\d+$/.test(raw)) return `ACC-${raw.padStart(4, '0')}`;
+  return raw;
+};
 
 interface AccidentQuery extends PaginationQuery {
   severity?: Severity;
+  signalCode?: string;
 }
 
 export class AccidentModel {
@@ -27,6 +32,10 @@ export class AccidentModel {
     if (query.severity) {
       conditions.push(`a.severity = $${idx++}`);
       values.push(query.severity);
+    }
+    if (query.signalCode) {
+      conditions.push(`UPPER(COALESCE(a.signal_code, '')) = UPPER($${idx++})`);
+      values.push(query.signalCode.trim());
     }
 
     const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
@@ -72,7 +81,7 @@ export class AccidentModel {
     };
   }
 
-  static async getStats(): Promise<AccidentStats> {
+  static async getStats(query: Pick<AccidentQuery, 'signalCode'> = {}): Promise<AccidentStats> {
     interface StatsRow {
       high:   string;
       medium: string;
@@ -87,7 +96,8 @@ export class AccidentModel {
         SUM(CASE WHEN severity = 'low'    THEN 1 ELSE 0 END) AS low,
         COUNT(*) AS total
       FROM accidents
-    `);
+      WHERE $1::text IS NULL OR UPPER(COALESCE(signal_code, '')) = UPPER($1)
+    `, [query.signalCode?.trim() || null]);
 
     const r = rows[0];
     return {

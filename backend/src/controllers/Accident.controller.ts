@@ -15,12 +15,12 @@ export const getAccidents = async (
 };
 
 export const getAccidentStats = async (
-  _req: Request,
+  req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> => {
   try {
-    const result = await AccidentModel.getStats();
+    const result = await AccidentModel.getStats(req.query as Record<string, string>);
     res.json(result);
   } catch (err) {
     next(err);

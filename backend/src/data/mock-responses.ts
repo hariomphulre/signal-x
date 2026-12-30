@@ -189,6 +189,8 @@ export function getMockResponse(pathname: string, searchParams: URLSearchParams)
       helmetless: 3,
       tripling: 2,
       redLightCross: 3,
+      totalAccidents: 2,
+      activeAmbulances: 0,
     };
   }
 
@@ -219,8 +221,13 @@ export function getMockResponse(pathname: string, searchParams: URLSearchParams)
     return {
       data: Array.from({ length: 24 }, (_, i) => ({
         hour: `${String(i).padStart(2, '0')}:00`,
+        bucketStart: new Date(Date.now() - (23 - i) * 3600000).toISOString(),
         vehicles: 20 + Math.floor(Math.random() * 30),
         violations: 2 + Math.floor(Math.random() * 8),
+        laneCounts: { 1: 0, 2: 0, 3: 0, 4: 0 },
+        violationCounts: { speed: 0, helmet: 0, tripling: 0, redLight: 0 },
+        accidentEvents: 0,
+        ambulanceEvents: 0,
       })),
     };
   }

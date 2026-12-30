@@ -36,12 +36,13 @@ export interface VehicleLogResponse {
   id:            string;            // "VEH-000001"
   dateTime:      string;            // ISO string from database
   location:      string;
+  signalCode?:   string | null;
   licenseNo:     string;
-  vehicleType:   VehicleType;
-  speed:         number;
+  vehicleType:   string;
+  speed:         number | null;
   helmetStatus:  boolean | 'N/A';
-  redLightCross: boolean;
-  tripling:      boolean;
+  redLightCross: boolean | null;
+  tripling:      boolean | null;
 }
 
 // ─── Challans ─────────────────────────────────────────────────────────────────
@@ -196,7 +197,7 @@ export interface AccidentVehicle {
 }
 
 export interface AccidentRow {
-  accident_id:   number;
+  accident_id:   string;
   location:      string;
   description:   string | null;
   severity:      Severity;
@@ -276,8 +277,18 @@ export interface NameCount {
 
 export interface HourlyTraffic {
   hour:       string;
+  bucketStart: string;
   vehicles:   number;
   violations: number;
+  laneCounts: Record<number, number>;
+  violationCounts: {
+    speed: number;
+    helmet: number;
+    tripling: number;
+    redLight: number;
+  };
+  accidentEvents: number;
+  ambulanceEvents: number;
 }
 
 export interface SpeedRange {
@@ -291,6 +302,8 @@ export interface AnalyticsStats {
   helmetless:      number;
   tripling:        number;
   redLightCross:   number;
+  totalAccidents:  number;
+  activeAmbulances: number;
 }
 
 export interface Hotspot {

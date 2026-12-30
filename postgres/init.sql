@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS vehicle_logs (
   helmet_status   BOOLEAN,
   red_light_cross BOOLEAN DEFAULT FALSE,
   tripling        BOOLEAN DEFAULT FALSE,
+  signal_code     VARCHAR(30),
   detected_at     TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -68,7 +69,29 @@ CREATE TABLE IF NOT EXISTS accidents (
   has_recording         BOOLEAN DEFAULT FALSE,
   occurred_at           TIMESTAMP,
   completed_at          TIMESTAMP,
+  source_run_id         VARCHAR(80),
+  camera_lane           SMALLINT,
+  last_detected_at      TIMESTAMPTZ,
+  signal_code           VARCHAR(30),
   created_at            TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS surveillance_observations (
+  observation_id BIGSERIAL PRIMARY KEY,
+  event_id VARCHAR(120) NOT NULL UNIQUE,
+  run_id VARCHAR(80) NOT NULL,
+  lane SMALLINT NOT NULL CHECK (lane BETWEEN 1 AND 4),
+  signal_code VARCHAR(30),
+  captured_at TIMESTAMPTZ NOT NULL,
+  vehicle_count INTEGER NOT NULL DEFAULT 0 CHECK (vehicle_count >= 0),
+  vehicle_types JSONB NOT NULL DEFAULT '{}'::jsonb,
+  new_vehicle_count INTEGER NOT NULL DEFAULT 0 CHECK (new_vehicle_count >= 0),
+  new_vehicle_types JSONB NOT NULL DEFAULT '{}'::jsonb,
+  accident_count INTEGER NOT NULL DEFAULT 0 CHECK (accident_count >= 0),
+  accident_confidence NUMERIC(5,4) NOT NULL DEFAULT 0,
+  ambulance_count INTEGER NOT NULL DEFAULT 0 CHECK (ambulance_count >= 0),
+  ambulance_confidence NUMERIC(5,4) NOT NULL DEFAULT 0,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS accident_vehicles (
@@ -101,10 +124,14 @@ CREATE TABLE IF NOT EXISTS accident_media (
 );
 
 CREATE INDEX IF NOT EXISTS idx_vehicle_logs_detected_at ON vehicle_logs(detected_at DESC);
+CREATE INDEX IF NOT EXISTS idx_vehicle_logs_signal_detected ON vehicle_logs(signal_code, detected_at DESC);
 CREATE INDEX IF NOT EXISTS idx_vehicle_logs_location ON vehicle_logs(location);
 CREATE INDEX IF NOT EXISTS idx_vehicle_logs_license_no ON vehicle_logs(license_no);
 CREATE INDEX IF NOT EXISTS idx_vehicle_logs_vehicle_type ON vehicle_logs(vehicle_type);
 CREATE INDEX IF NOT EXISTS idx_accidents_occurred_at ON accidents(occurred_at DESC);
+CREATE INDEX IF NOT EXISTS idx_accidents_signal_occurred ON accidents(signal_code, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS idx_surveillance_observations_signal_captured
+  ON surveillance_observations(signal_code, captured_at DESC);
 CREATE INDEX IF NOT EXISTS idx_accidents_severity ON accidents(severity);
 CREATE INDEX IF NOT EXISTS idx_challans_created_at ON vehicle_challan_details(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_challans_status ON vehicle_challan_details(challan_status);
