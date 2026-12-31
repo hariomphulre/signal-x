@@ -26,8 +26,11 @@ export type LocationFilterContextType = {
 
 const LocationFilterContext = createContext<LocationFilterContextType | undefined>(undefined);
 
+const LOCATION_STORAGE_KEY = 'signalx_location_path_v1';
+
 export function LocationFilterProvider({ children }: { children: ReactNode }) {
   const [pathSegments, setPathSegments] = useState<string[]>([]);
+  const [storageHydrated, setStorageHydrated] = useState(false);
   const [currentInput, setCurrentInput] = useState("");
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
@@ -37,6 +40,35 @@ export function LocationFilterProvider({ children }: { children: ReactNode }) {
   const wrapperRef = useRef<HTMLDivElement>(null);
 
   const isLocked = pathSegments.length >= 4;
+
+  useEffect(() => {
+    try {
+      const saved = window.sessionStorage.getItem(LOCATION_STORAGE_KEY);
+      if (saved) {
+        const parsed: unknown = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
+          setPathSegments(parsed);
+        }
+      }
+    } catch {
+      // Ignore storage failures
+    } finally {
+      setStorageHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!storageHydrated) return;
+    try {
+      if (pathSegments.length > 0) {
+        window.sessionStorage.setItem(LOCATION_STORAGE_KEY, JSON.stringify(pathSegments));
+      } else {
+        window.sessionStorage.removeItem(LOCATION_STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage failures
+    }
+  }, [pathSegments, storageHydrated]);
 
   const getAvailableOptions = (path: string[]) => {
     let currentLevel = LOCATION_DB;

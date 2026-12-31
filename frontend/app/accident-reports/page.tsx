@@ -91,47 +91,29 @@ export default function AccidentReports() {
     });
   };
 
-  if (loading) {
+  if (loading && !hasLoaded.current) {
     return (
-      <div className="w-full flex items-center justify-between h-13 mb-0 border-b border-[#3c4043] bg-[#131314] p-1 shadow-xl">
-        <div className="flex items-center min-w-170 flex-1">
-          <div>
-            <p className="text-[#ffffff] font-mono text-xl ml-4">Accident & Fire Reports</p>
+      <div className="max-w-full dark:bg-[#131314]">
+        <div className="w-full flex items-center justify-between h-13 mb-0 border-b border-[#3c4043] bg-[#131314] p-1 shadow-xl">
+          <div className="flex items-center min-w-170 flex-1">
+            <div>
+              <p className="text-[#ffffff] font-mono text-xl ml-4">Accident & Fire Reports</p>
+            </div>
           </div>
-          
-        </div>
-        <div className="group flex items-center gap-1 px-2 mr-3 justify-center hover:bg-[#202124] rounded-sm transition-all">
-          <IoMdRefresh className="h-5 w-5 text-[#669DF6] group-hover:text-[#AECBFA]"></IoMdRefresh>
-          <button 
-            type="button"
-            onClick={() => void fetchData()}
-            className="py-1 font-medium transition-all text-[#669DF6] group-hover:text-[#AECBFA] shadow-lg"
+          <div className="group flex items-center gap-1 px-2 mr-3 justify-center hover:bg-[#202124] rounded-sm transition-all">
+            <IoMdRefresh className="h-5 w-5 text-[#669DF6] group-hover:text-[#AECBFA] animate-spin" />
+            <button
+              type="button"
+              onClick={() => void fetchData()}
+              className="py-1 font-medium transition-all text-[#669DF6] group-hover:text-[#AECBFA] shadow-lg"
             >
-            Refresh
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="w-full flex items-center justify-between h-13 mb-0 border-b border-[#3c4043] bg-[#131314] p-1 shadow-xl">
-        <div className="flex items-center min-w-170 flex-1">
-          <div>
-            <p className="text-[#ffffff] font-mono text-xl ml-4">Accident & Fire Reports</p>
+              Refresh
+            </button>
           </div>
-          
         </div>
-        <div className="group flex items-center gap-1 px-2 mr-3 justify-center hover:bg-[#202124] rounded-sm transition-all">
-          <IoMdRefresh className="h-5 w-5 text-[#669DF6] group-hover:text-[#AECBFA]"></IoMdRefresh>
-          <button 
-            type="button"
-            onClick={() => void fetchData()}
-            className="py-1 font-medium transition-all text-[#669DF6] group-hover:text-[#AECBFA] shadow-lg"
-            >
-            Refresh
-          </button>
+        <LocationBar />
+        <div className="flex h-64 items-center justify-center">
+          <div className="w-10 h-10 border-4 border-[#3c4043] border-t-[#8AB4F8] rounded-full animate-spin" />
         </div>
       </div>
     );
@@ -146,11 +128,12 @@ export default function AccidentReports() {
           </div>
           
         </div>
-        <div className="group flex items-center gap-1 px-2 mr-3 justify-center hover:bg-[#202124] rounded-sm transition-all">
-          <IoMdRefresh className="h-5 w-5 text-[#669DF6] group-hover:text-[#AECBFA]"></IoMdRefresh>
+        <div className="group flex items-center gap-1 px-2 mr-3 justify-center hover:bg-[#202124] rounded-sm transition-all"
+          onClick={() => void fetchData()}
+        >
+          <IoMdRefresh className={`h-5 w-5 text-[#669DF6] group-hover:text-[#AECBFA] ${loading ? 'animate-spin' : ''}`}></IoMdRefresh>
           <button 
             type="button"
-            onClick={() => void fetchData()}
             className="py-1 font-medium transition-all text-[#669DF6] group-hover:text-[#AECBFA] shadow-lg"
             >
             Refresh
@@ -193,6 +176,11 @@ export default function AccidentReports() {
       </div>
 
       <div className="px-4 py-4">
+      {error && (
+        <div className="mb-4 px-4 py-3 rounded-md border border-[#d93025]/40 bg-[#d93025]/10 text-[#f28b82] text-sm">
+          {error}
+        </div>
+      )}
 
       {/* Stats Cards */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
@@ -302,7 +290,7 @@ export default function AccidentReports() {
               </div>
               <div className="flex items-start text-sm text-[#5f6368] dark:text-[#9aa0a6]">
                 <FiAlertTriangle className="mr-2 mt-0.5 flex-shrink-0" />
-                <span>{report.vehiclesInvolved.length} vehicle(s) involved</span>
+                <span>{Math.max(report.vehiclesInvolved.length, report.totalVehicles ?? 0)} vehicle(s) involved</span>
               </div>
               {report.hasRecording && (
                 <div className="flex items-start text-sm text-[#5f6368] dark:text-[#9aa0a6]">
@@ -312,7 +300,7 @@ export default function AccidentReports() {
               )}
             </div>
 
-            <p className="text-sm text-gray-600 dark:text-gray-400 line-clamp-2\">{report.description || 'No description'}</p>
+            <p className="text-sm text-gray-600 dark:text-gray-400 line-clamp-2">{report.description || 'No description'}</p>
           </div>
         ))}
       </div>
@@ -384,7 +372,7 @@ export default function AccidentReports() {
                   </div>
                 </div>
                 <div className="mt-4">
-                  <p className="text-sm text-gray-700 dark:text-gray-300\">{selectedReport.description || 'No description provided'}</p>
+                  <p className="text-sm text-gray-700 dark:text-gray-300">{selectedReport.description || 'No description provided'}</p>
                 </div>
               </div>
 

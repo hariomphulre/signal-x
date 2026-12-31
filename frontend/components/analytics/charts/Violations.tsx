@@ -278,6 +278,7 @@ export default function Violations({
                   stroke={metric.color}
                   strokeWidth={isAvgMetric(metric) ? 2 : 1.5}
                   dot={false}
+                  isAnimationActive={false}
                   animationDuration={0}
                 />
               ))}
@@ -326,7 +327,8 @@ export default function Violations({
                 dataKey={metric.key}
                 stroke={metric.color}
                 strokeWidth={isAvgMetric(metric) ? 2 : 1.5}
-                dot={false}
+                dot={chartData.length <= 1 ? { r: 3, fill: metric.color } : false}
+                isAnimationActive={false}
                 activeDot={{ r: 3, fill: metric.color, stroke: '#131314', strokeWidth: 1.5 }}
               />
             ))}
@@ -492,7 +494,8 @@ export default function Violations({
                         dataKey={metric.key}
                         stroke={metric.color}
                         strokeWidth={isAvgMetric(metric) ? 2 : 1.5}
-                        dot={false}
+                        dot={chartData.length <= 1 ? { r: 4, fill: metric.color } : false}
+                        isAnimationActive={false}
                         activeDot={{ r: 4, fill: metric.color, stroke: '#131314', strokeWidth: 2 }}
                       />
                     ))}

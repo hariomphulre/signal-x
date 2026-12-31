@@ -73,6 +73,8 @@ export class AccidentModel {
         description:      r.description,
         severity:         r.severity,
         hasRecording:     r.has_recording,
+        totalVehicles:    Number(r.total_vehicles ?? 0),
+        signalCode:       r.signal_code ?? null,
         vehiclesInvolved: r.vehicles_involved ?? [],
       })),
       total: parseInt(countResult.rows[0].count),

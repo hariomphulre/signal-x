@@ -71,12 +71,32 @@ export class AnalyticsModel {
     }
 
     const { rows } = await pool.query<Row>(`
+      WITH all_violations AS (
+        SELECT
+          CASE WHEN vehicle_type = 'Bike' AND helmet_status = FALSE THEN 1::bigint ELSE 0::bigint END AS helmetless,
+          CASE WHEN vehicle_type = 'Bike' AND tripling = TRUE        THEN 1::bigint ELSE 0::bigint END AS tripling,
+          CASE WHEN red_light_cross = TRUE                            THEN 1::bigint ELSE 0::bigint END AS red_light,
+          CASE WHEN speed > 60                                        THEN 1::bigint ELSE 0::bigint END AS overspeed,
+          detected_at,
+          signal_code
+        FROM vehicle_logs
+        UNION ALL
+        SELECT
+          helmetless_count::bigint AS helmetless,
+          0::bigint                AS tripling,
+          red_light_count::bigint  AS red_light,
+          overspeed_count::bigint  AS overspeed,
+          captured_at              AS detected_at,
+          signal_code
+        FROM surveillance_observations
+        WHERE helmetless_count > 0 OR red_light_count > 0 OR overspeed_count > 0
+      )
       SELECT
-        SUM(CASE WHEN vehicle_type = 'Bike' AND helmet_status = FALSE THEN 1 ELSE 0 END) AS "Helmet-less",
-        SUM(CASE WHEN vehicle_type = 'Bike' AND tripling = TRUE        THEN 1 ELSE 0 END) AS "Tripling",
-        SUM(CASE WHEN red_light_cross = TRUE                            THEN 1 ELSE 0 END) AS "Red Light",
-        SUM(CASE WHEN speed > 60                                        THEN 1 ELSE 0 END) AS "Over Speed"
-      FROM vehicle_logs ${clause}
+        COALESCE(SUM(helmetless), 0) AS "Helmet-less",
+        COALESCE(SUM(tripling),   0) AS "Tripling",
+        COALESCE(SUM(red_light),  0) AS "Red Light",
+        COALESCE(SUM(overspeed),  0) AS "Over Speed"
+      FROM all_violations ${clause}
     `, values);
 
     const r = rows[0];
@@ -157,9 +177,11 @@ export class AnalyticsModel {
          FROM vehicle_logs
          UNION ALL
          SELECT captured_at AS detected_at, new_vehicle_count::bigint AS vehicles,
-           0::bigint AS violations, lane,
-           0::bigint AS speed_violations, 0::bigint AS helmet_violations,
-           0::bigint AS tripling_violations, 0::bigint AS red_light_violations,
+           (helmetless_count + red_light_count + overspeed_count)::bigint AS violations, lane,
+           overspeed_count::bigint AS speed_violations,
+           helmetless_count::bigint AS helmet_violations,
+           0::bigint AS tripling_violations,
+           red_light_count::bigint AS red_light_violations,
            CASE WHEN accident_count > 0 AND (
              COALESCE(previous_accident_count, 0) = 0
              OR captured_at - previous_captured_at > INTERVAL '5 seconds'
@@ -230,14 +252,39 @@ export class AnalyticsModel {
     }
 
     const { rows } = await pool.query<SpeedRow>(
-      `SELECT
-         SUM(CASE WHEN speed BETWEEN 0  AND 20  THEN 1 ELSE 0 END) AS "0-20",
-         SUM(CASE WHEN speed BETWEEN 21 AND 40  THEN 1 ELSE 0 END) AS "21-40",
-         SUM(CASE WHEN speed BETWEEN 41 AND 60  THEN 1 ELSE 0 END) AS "41-60",
-         SUM(CASE WHEN speed BETWEEN 61 AND 80  THEN 1 ELSE 0 END) AS "61-80",
-         SUM(CASE WHEN speed BETWEEN 81 AND 100 THEN 1 ELSE 0 END) AS "81-100",
-         SUM(CASE WHEN speed > 100              THEN 1 ELSE 0 END) AS "100+"
-       FROM vehicle_logs ${clause}`,
+      `WITH speed_entries AS (
+         SELECT
+           CASE
+             WHEN speed BETWEEN 0  AND 20  THEN '0-20'
+             WHEN speed BETWEEN 21 AND 40  THEN '21-40'
+             WHEN speed BETWEEN 41 AND 60  THEN '41-60'
+             WHEN speed BETWEEN 61 AND 80  THEN '61-80'
+             WHEN speed BETWEEN 81 AND 100 THEN '81-100'
+             WHEN speed > 100              THEN '100+'
+             ELSE NULL
+           END AS bucket,
+           1::bigint AS count,
+           detected_at,
+           signal_code
+         FROM vehicle_logs
+         WHERE speed IS NOT NULL
+         UNION ALL
+         SELECT
+           bucket_entry.key AS bucket,
+           bucket_entry.value::bigint AS count,
+           observation.captured_at AS detected_at,
+           observation.signal_code
+         FROM surveillance_observations observation
+         CROSS JOIN LATERAL jsonb_each_text(observation.speed_buckets) AS bucket_entry(key, value)
+       )
+       SELECT
+         COALESCE(SUM(CASE WHEN bucket = '0-20'   THEN count ELSE 0 END), 0) AS "0-20",
+         COALESCE(SUM(CASE WHEN bucket = '21-40'  THEN count ELSE 0 END), 0) AS "21-40",
+         COALESCE(SUM(CASE WHEN bucket = '41-60'  THEN count ELSE 0 END), 0) AS "41-60",
+         COALESCE(SUM(CASE WHEN bucket = '61-80'  THEN count ELSE 0 END), 0) AS "61-80",
+         COALESCE(SUM(CASE WHEN bucket = '81-100' THEN count ELSE 0 END), 0) AS "81-100",
+         COALESCE(SUM(CASE WHEN bucket = '100+'   THEN count ELSE 0 END), 0) AS "100+"
+       FROM speed_entries ${clause}`,
       values
     );
 
@@ -266,26 +313,34 @@ export class AnalyticsModel {
       activeAmbulances: string;
     }>(`
       WITH all_traffic AS (
-        SELECT 1::bigint AS vehicles, speed, vehicle_type, helmet_status, red_light_cross, tripling,
-               signal_code
+        SELECT
+          1::bigint AS vehicles,
+          CASE WHEN speed > 60
+            OR (vehicle_type = 'Bike' AND helmet_status = FALSE)
+            OR red_light_cross = TRUE
+            OR (vehicle_type = 'Bike' AND tripling = TRUE)
+          THEN 1::bigint ELSE 0::bigint END AS violations,
+          CASE WHEN vehicle_type = 'Bike' AND helmet_status = FALSE THEN 1::bigint ELSE 0::bigint END AS helmetless,
+          CASE WHEN vehicle_type = 'Bike' AND tripling = TRUE THEN 1::bigint ELSE 0::bigint END AS tripling,
+          CASE WHEN red_light_cross = TRUE THEN 1::bigint ELSE 0::bigint END AS red_light_cross,
+          signal_code
         FROM vehicle_logs
         UNION ALL
-        SELECT new_vehicle_count::bigint AS vehicles, NULL::numeric AS speed, NULL::text AS vehicle_type,
-          NULL::boolean AS helmet_status, FALSE AS red_light_cross, FALSE AS tripling, signal_code
+        SELECT
+          new_vehicle_count::bigint AS vehicles,
+          (helmetless_count + red_light_count + overspeed_count)::bigint AS violations,
+          helmetless_count::bigint AS helmetless,
+          0::bigint AS tripling,
+          red_light_count::bigint AS red_light_cross,
+          signal_code
         FROM surveillance_observations
       )
       SELECT
         COALESCE(SUM(vehicles), 0) AS total,
-        COALESCE(SUM(CASE
-          WHEN speed > 60
-            OR (vehicle_type = 'Bike' AND helmet_status = FALSE)
-            OR red_light_cross = TRUE
-            OR (vehicle_type = 'Bike' AND tripling = TRUE)
-          THEN 1 ELSE 0
-        END), 0) AS violations,
-        COALESCE(SUM(CASE WHEN vehicle_type = 'Bike' AND helmet_status = FALSE THEN 1 ELSE 0 END), 0) AS helmetless,
-        COALESCE(SUM(CASE WHEN vehicle_type = 'Bike' AND tripling = TRUE THEN 1 ELSE 0 END), 0) AS tripling,
-        COALESCE(SUM(CASE WHEN red_light_cross = TRUE THEN 1 ELSE 0 END), 0) AS redLightCross,
+        COALESCE(SUM(violations), 0) AS violations,
+        COALESCE(SUM(helmetless), 0) AS helmetless,
+        COALESCE(SUM(tripling), 0) AS tripling,
+        COALESCE(SUM(red_light_cross), 0) AS "redLightCross",
         (SELECT COUNT(*) FROM accidents
          WHERE $1::text IS NULL OR UPPER(COALESCE(signal_code, '')) = UPPER($1)) AS accidents,
         (SELECT COALESCE(SUM(ambulance_count), 0)
@@ -316,27 +371,38 @@ export class AnalyticsModel {
   static async getHotspots(query: DateRangeQuery): Promise<{ data: Hotspot[] }> {
     const { clause, values } = buildDateFilter(query.from, query.to, 'detected_at', 1, query.signalCode);
 
-    const violationFilter = `speed > 60
-        OR (vehicle_type = 'Bike' AND helmet_status = FALSE)
-        OR red_light_cross = TRUE
-        OR (vehicle_type = 'Bike' AND tripling = TRUE)`;
-
-    const whereClause = clause
-      ? `${clause} AND (${violationFilter})`
-      : `WHERE (${violationFilter})`;
-
     const { rows } = await pool.query<{ location: string; violations: string; severity: Severity }>(
-      `SELECT
+      `WITH violation_events AS (
+         SELECT location, 1::bigint AS violation_count, detected_at, signal_code
+         FROM vehicle_logs
+         WHERE speed > 60
+            OR (vehicle_type = 'Bike' AND helmet_status = FALSE)
+            OR red_light_cross = TRUE
+            OR (vehicle_type = 'Bike' AND tripling = TRUE)
+         UNION ALL
+         SELECT
+           COALESCE(signal_code, 'Camera ' || lane::text) AS location,
+           (helmetless_count + red_light_count + overspeed_count)::bigint AS violation_count,
+           captured_at AS detected_at,
+           signal_code
+         FROM surveillance_observations
+         WHERE helmetless_count > 0 OR red_light_count > 0 OR overspeed_count > 0
+       ),
+       grouped AS (
+         SELECT location, SUM(violation_count) AS violations
+         FROM violation_events
+         ${clause}
+         GROUP BY location
+       )
+       SELECT
          location,
-         COUNT(*) AS violations,
+         violations,
          CASE
-           WHEN COUNT(*) > 10 THEN 'high'
-           WHEN COUNT(*) > 4  THEN 'medium'
+           WHEN violations > 10 THEN 'high'
+           WHEN violations > 4  THEN 'medium'
            ELSE 'low'
          END AS severity
-       FROM vehicle_logs
-       ${whereClause}
-       GROUP BY location
+       FROM grouped
        ORDER BY violations DESC`,
       values
     );

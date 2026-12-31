@@ -215,6 +215,7 @@ export default function TrafficVol({
                   stroke={metric.color}
                   strokeWidth={1}
                   dot={false}
+                  isAnimationActive={false}
                   animationDuration={0}
                 />
               ))}
@@ -333,14 +334,15 @@ export default function TrafficVol({
                   dataKey={metric.key}
                   stroke={metric.color}
                   strokeWidth={1.5}
-                  dot={false}
+                  dot={chartData.length <= 1 ? { r: 4, fill: metric.color } : false}
+                  isAnimationActive={false}
                   activeDot={{
                     r: 4,
                     fill: metric.color,
                     stroke: '#fff',
                     strokeWidth: 2,
                   }}
-                  animationDuration={800}
+                  animationDuration={0}
                 />
               ))}
             </LineChart>

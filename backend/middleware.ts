@@ -46,7 +46,7 @@ function corsHeaders(request: NextRequest): Headers {
   const headers = new Headers();
   headers.set('Access-Control-Allow-Origin', resolveOrigin(request));
   headers.set('Access-Control-Allow-Methods', 'GET, POST, PATCH, DELETE, OPTIONS');
-  headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  headers.set('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Session-Id');
   headers.set('Access-Control-Max-Age', '86400');
   headers.set('Vary', 'Origin');
   return headers;

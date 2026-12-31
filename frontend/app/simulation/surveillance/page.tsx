@@ -56,7 +56,8 @@ const DynamicMap = dynamic(() => import('@/components/RealMap'), {
 
 export default function SimulationPage() {
   const { isMapOpen,isLocked, setIsMapOpen, pathSegments, handleMapPinClick } = useLocationFilter();
-  const { lanes: surveillanceLanes } = useSurveillanceRealtime()
+  const activeSignalCode = getSignalIdFromPath(pathSegments) ?? undefined;
+  const { lanes: surveillanceLanes } = useSurveillanceRealtime(undefined, activeSignalCode)
 
   const [state, setState] = useState<TrafficState | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -199,6 +200,12 @@ export default function SimulationPage() {
         setIsStarting(Boolean(status.starting))
         setStartupAccepted(Boolean(status.starting))
         setIsRunning(hasRunning || Boolean(status.signalSimulationRunning))
+        if (status.signalCode && pathSegments.length < 4) {
+          const matchingSignal = MAP_SIGNALS.find(
+            (signal) => signal.id.toUpperCase() === String(status.signalCode).toUpperCase()
+          )
+          if (matchingSignal) handleMapPinClick(matchingSignal.path)
+        }
         if (!hasRunning) return
         const locked = {} as Record<LaneId, string>
         for (const lane of LANES) {

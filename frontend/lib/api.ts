@@ -138,6 +138,8 @@ export interface Accident {
     speed: number;
     vehicleType: string;
   }>;
+  totalVehicles?: number;
+  signalCode?: string | null;
   severity: 'low' | 'medium' | 'high';
   hasRecording?: boolean;
 }
@@ -548,8 +550,16 @@ export const getTrafficState = async (signalCode?: string): Promise<TrafficState
   const statusResponse = await fetch('/api/simulation/status', { cache: 'no-store' });
   if (!statusResponse.ok) return {};
   const simulationStatus = await statusResponse.json();
+  const partitions = simulationStatus?.status ?? {};
+  const anyPartitionRunning = Object.values(partitions).some(
+    (part) => Boolean((part as { running?: boolean } | null)?.running)
+  );
+  const simulationActive =
+    simulationStatus?.signalSimulationRunning === true ||
+    simulationStatus?.starting === true ||
+    anyPartitionRunning;
   if (
-    simulationStatus?.signalSimulationRunning !== true ||
+    !simulationActive ||
     String(simulationStatus?.signalCode ?? '').toUpperCase() !== signalCode.toUpperCase()
   ) return {};
   return trafficState;

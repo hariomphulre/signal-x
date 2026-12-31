@@ -82,7 +82,14 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
                     {surveillancePage && (
                       <div
                         key="surveillance-background"
-                        className={isSurveillanceRoute ? '' : 'hidden'}
+                        style={isSurveillanceRoute ? undefined : {
+                          position: 'fixed',
+                          left: '-12000px',
+                          top: 0,
+                          width: '1280px',
+                          opacity: 0,
+                          pointerEvents: 'none',
+                        }}
                         aria-hidden={!isSurveillanceRoute}
                       >
                         {surveillancePage}

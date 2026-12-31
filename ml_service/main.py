@@ -79,6 +79,11 @@ class BrowserTrafficUpdate(BaseModel):
     # Kept for compatibility with browser clients deployed before tracker sessions.
     newVehicleCount: int = Field(default=0, ge=0, le=10000)
     newVehicleTypes: Dict[str, int] = Field(default_factory=dict)
+    helmetlessCount: int = Field(default=0, ge=0, le=1000)
+    redLightCount: int = Field(default=0, ge=0, le=1000)
+    overspeedCount: int = Field(default=0, ge=0, le=1000)
+    speedBuckets: Dict[str, int] = Field(default_factory=dict)
+    avgSpeed: Optional[float] = Field(default=None, ge=0, le=300)
     accidentCount: int = Field(default=0, ge=0, le=1000)
     accidentConfidence: float = Field(default=0, ge=0, le=1)
     ambulanceCount: int = Field(default=0, ge=0, le=1000)
@@ -116,7 +121,11 @@ class ProcessManager:
         self._last_surveillance_publish: Dict[int, float] = {}
         self._pending_new_vehicle_count: Dict[int, int] = {}
         self._pending_new_vehicle_types: Dict[int, Dict[str, int]] = {}
-        self._pending_surveillance_events: Dict[int, Dict[str, Any]] = {}
+        self._pending_helmetless_count: Dict[int, int] = {}
+        self._pending_red_light_count: Dict[int, int] = {}
+        self._pending_overspeed_count: Dict[int, int] = {}
+        self._pending_speed_buckets: Dict[int, Dict[str, int]] = {}
+        self._pending_avg_speed: Dict[int, Optional[float]] = {}
         self._browser_tracker_totals: Dict[str, Dict[str, int]] = {}
 
     def signal_simulation_running(self) -> bool:
@@ -139,7 +148,7 @@ class ProcessManager:
             )
             self._signal_process = process
             batch_id = self._batch_id
-            if started_at is not None:
+            if started_at is not None and self._batch_started_at is None:
                 self._batch_started_at = started_at
 
         # Catch import, parse, and state-file failures before reporting the
@@ -281,20 +290,26 @@ class ProcessManager:
 
         batch_ts = started_at if started_at is not None else self._batch_started_at
         launch_ts = batch_ts if batch_ts is not None else time.time()
+        run_id = str(int(launch_ts * 1000))
         stream_dir = STREAMS_DIR / f"partition{partition}"
 
+        cmd = [
+            sys.executable,
+            "-u",
+            str(script_path),
+            f"--partition={partition}",
+            f"--inference-mode={self._inference_mode}",
+            f"--model={model_path}",
+            f"--source={video_path}",
+            f"--resolution={cfg.resolution}",
+            f"--hls-dir={STREAMS_DIR / f'partition{partition}'}",
+            f"--run-id={run_id}",
+        ]
+        if self._signal_code:
+            cmd.append(f"--signal-code={self._signal_code}")
+
         detector = subprocess.Popen(
-            [
-                sys.executable,
-                "-u",
-                str(script_path),
-                f"--partition={partition}",
-                f"--inference-mode={self._inference_mode}",
-                f"--model={model_path}",
-                f"--source={video_path}",
-                f"--resolution={cfg.resolution}",
-                f"--hls-dir={STREAMS_DIR / f'partition{partition}'}",
-            ],
+            cmd,
             cwd=str(SCRIPTS_DIR),
             stderr=subprocess.STDOUT,
             stdout=subprocess.PIPE,
@@ -482,7 +497,11 @@ class ProcessManager:
                     self._browser_last_update = {}
                     self._pending_new_vehicle_count = {}
                     self._pending_new_vehicle_types = {}
-                    self._pending_surveillance_events = {}
+                    self._pending_helmetless_count = {}
+                    self._pending_red_light_count = {}
+                    self._pending_overspeed_count = {}
+                    self._pending_speed_buckets = {}
+                    self._pending_avg_speed = {}
                     self._browser_tracker_totals = {}
                     self._inference_mode = "server"
 
@@ -670,7 +689,11 @@ class ProcessManager:
             self._browser_run_token = None
             self._pending_new_vehicle_count = {}
             self._pending_new_vehicle_types = {}
-            self._pending_surveillance_events = {}
+            self._pending_helmetless_count = {}
+            self._pending_red_light_count = {}
+            self._pending_overspeed_count = {}
+            self._pending_speed_buckets = {}
+            self._pending_avg_speed = {}
             self._browser_tracker_totals = {}
             for partition in range(1, 5):
                 self._partition_errors.setdefault(partition, message)
@@ -774,7 +797,11 @@ class ProcessManager:
                 self._last_surveillance_publish = {}
                 self._pending_new_vehicle_count = {}
                 self._pending_new_vehicle_types = {}
-                self._pending_surveillance_events = {}
+                self._pending_helmetless_count = {}
+                self._pending_red_light_count = {}
+                self._pending_overspeed_count = {}
+                self._pending_speed_buckets = {}
+                self._pending_avg_speed = {}
                 self._browser_tracker_totals = {}
 
             try:
@@ -850,40 +877,67 @@ class ProcessManager:
                 if safe_name and safe_count:
                     pending_types[safe_name] = min(10000, pending_types.get(safe_name, 0) + safe_count)
 
-            minimum_interval = 0.5 if payload.accidentCount > 0 or payload.ambulanceCount > 0 else 1.0
+            self._pending_helmetless_count[partition] = min(
+                1000,
+                self._pending_helmetless_count.get(partition, 0) + max(0, int(payload.helmetlessCount)),
+            )
+            self._pending_red_light_count[partition] = min(
+                1000,
+                self._pending_red_light_count.get(partition, 0) + max(0, int(payload.redLightCount)),
+            )
+            self._pending_overspeed_count[partition] = min(
+                1000,
+                self._pending_overspeed_count.get(partition, 0) + max(0, int(payload.overspeedCount)),
+            )
+            pending_buckets = self._pending_speed_buckets.setdefault(partition, {})
+            for bucket_name, bucket_count in list(payload.speedBuckets.items())[:10]:
+                safe_bucket = str(bucket_name)[:20]
+                safe_bucket_count = max(0, min(1000, int(bucket_count)))
+                if safe_bucket and safe_bucket_count:
+                    pending_buckets[safe_bucket] = min(10000, pending_buckets.get(safe_bucket, 0) + safe_bucket_count)
+            if payload.avgSpeed is not None:
+                self._pending_avg_speed[partition] = round(float(payload.avgSpeed), 2)
+
+            minimum_interval = 0.5 if (
+                payload.accidentCount > 0
+                or payload.ambulanceCount > 0
+                or self._pending_helmetless_count.get(partition, 0) > 0
+                or self._pending_red_light_count.get(partition, 0) > 0
+                or self._pending_overspeed_count.get(partition, 0) > 0
+            ) else 1.0
             if now - self._last_surveillance_publish.get(partition, 0.0) >= minimum_interval:
                 self._last_surveillance_publish[partition] = now
-                event = self._pending_surveillance_events.get(partition)
-                if event is None:
-                    run_id = str(int((self._batch_started_at or time.time()) * 1000))
-                    captured_at = int(time.time() * 1000)
-                    event = {
-                        "type": "surveillance.observation",
-                        "eventId": f"{run_id}:{partition}:{captured_at}",
-                        "runId": run_id,
-                        "partition": partition,
-                        "signalCode": self._signal_code,
-                        "capturedAt": captured_at,
-                        "vehicleCount": max(0, min(10000, int(payload.count))),
-                        "vehicleTypes": {
-                            str(name)[:40]: max(0, min(1000, int(value)))
-                            for name, value in list(payload.vehicleTypes.items())[:20]
-                        },
-                        "newVehicleCount": self._pending_new_vehicle_count.get(partition, 0),
-                        "newVehicleTypes": dict(self._pending_new_vehicle_types.get(partition, {})),
-                        "accidentCount": payload.accidentCount,
-                        "accidentConfidence": payload.accidentConfidence,
-                        "ambulanceCount": payload.ambulanceCount,
-                        "ambulanceConfidence": payload.ambulanceConfidence,
-                    }
-                    self._pending_surveillance_events[partition] = event
+                run_id = str(int((self._batch_started_at or time.time()) * 1000))
+                captured_at = int(time.time() * 1000)
+                event = {
+                    "type": "surveillance.observation",
+                    "eventId": f"{run_id}:{partition}:{captured_at}",
+                    "runId": run_id,
+                    "partition": partition,
+                    "signalCode": self._signal_code,
+                    "capturedAt": captured_at,
+                    "vehicleCount": max(0, min(10000, int(payload.count))),
+                    "vehicleTypes": {
+                        str(name)[:40]: max(0, min(1000, int(value)))
+                        for name, value in list(payload.vehicleTypes.items())[:20]
+                    },
+                    "newVehicleCount": self._pending_new_vehicle_count.get(partition, 0),
+                    "newVehicleTypes": dict(self._pending_new_vehicle_types.get(partition, {})),
+                    "helmetlessCount": self._pending_helmetless_count.get(partition, 0),
+                    "redLightCount": self._pending_red_light_count.get(partition, 0),
+                    "overspeedCount": self._pending_overspeed_count.get(partition, 0),
+                    "speedBuckets": dict(self._pending_speed_buckets.get(partition, {})),
+                    "avgSpeed": self._pending_avg_speed.get(partition),
+                    "accidentCount": payload.accidentCount,
+                    "accidentConfidence": payload.accidentConfidence,
+                    "ambulanceCount": payload.ambulanceCount,
+                    "ambulanceConfidence": payload.ambulanceConfidence,
+                }
         if event:
             if publish_surveillance_event(event):
                 with self._lock:
                     current_run_id = str(int((self._batch_started_at or time.time()) * 1000))
-                    pending_event = self._pending_surveillance_events.get(partition)
-                    if current_run_id == event["runId"] and pending_event and pending_event["eventId"] == event["eventId"]:
-                        self._pending_surveillance_events.pop(partition, None)
+                    if current_run_id == event["runId"]:
                         self._pending_new_vehicle_count[partition] = max(
                             0,
                             self._pending_new_vehicle_count.get(partition, 0) - int(event["newVehicleCount"]),
@@ -895,6 +949,27 @@ class ProcessManager:
                                 current_types[name] = remaining
                             else:
                                 current_types.pop(name, None)
+                        self._pending_helmetless_count[partition] = max(
+                            0,
+                            self._pending_helmetless_count.get(partition, 0) - int(event["helmetlessCount"]),
+                        )
+                        self._pending_red_light_count[partition] = max(
+                            0,
+                            self._pending_red_light_count.get(partition, 0) - int(event["redLightCount"]),
+                        )
+                        self._pending_overspeed_count[partition] = max(
+                            0,
+                            self._pending_overspeed_count.get(partition, 0) - int(event["overspeedCount"]),
+                        )
+                        current_buckets = self._pending_speed_buckets.get(partition, {})
+                        for bucket_name, count in event["speedBuckets"].items():
+                            remaining = max(0, current_buckets.get(bucket_name, 0) - int(count))
+                            if remaining:
+                                current_buckets[bucket_name] = remaining
+                            else:
+                                current_buckets.pop(bucket_name, None)
+                        if event.get("avgSpeed") is not None and self._pending_avg_speed.get(partition) == event["avgSpeed"]:
+                            self._pending_avg_speed[partition] = None
 
     def _watch_browser_heartbeats(self, batch_id: int, cancel: threading.Event) -> None:
         while not cancel.wait(1.0):

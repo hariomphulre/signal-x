@@ -19,7 +19,24 @@ const PANEL_BORDER = 'border-[#dadce0] dark:border-[#3c4043]'
 interface VehicleTrack {
   type: string
   detection: BrowserDetection
+  firstSeenAt: number
   lastSeenAt: number
+  centerX: number
+  centerY: number
+  hasHelmet: boolean
+  reportedHelmetless: boolean
+  reportedRedLight: boolean
+  reportedOverspeed: boolean
+  reportedSpeedBucket: boolean
+}
+
+function speedBucketFor(speedKmh: number): string {
+  if (speedKmh <= 20) return '0-20'
+  if (speedKmh <= 40) return '21-40'
+  if (speedKmh <= 60) return '41-60'
+  if (speedKmh <= 80) return '61-80'
+  if (speedKmh <= 100) return '81-100'
+  return '100+'
 }
 
 function detectionOverlap(left: BrowserDetection, right: BrowserDetection): number {
@@ -32,12 +49,40 @@ function detectionOverlap(left: BrowserDetection, right: BrowserDetection): numb
   return union > 0 ? intersection / union : 0
 }
 
+function bikeHasHelmet(bike: BrowserDetection, helmets: BrowserDetection[]): boolean {
+  const bikeHeight = Math.max(12, bike.y2 - bike.y1)
+  const padX = Math.max(8, (bike.x2 - bike.x1) * 0.15)
+  for (const helmet of helmets) {
+    const hx = (helmet.x1 + helmet.x2) / 2
+    const hy = (helmet.y1 + helmet.y2) / 2
+    if (
+      hx >= bike.x1 - padX &&
+      hx <= bike.x2 + padX &&
+      hy >= bike.y1 - bikeHeight * 0.45 &&
+      hy <= bike.y2
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
 function updateVehicleTracks(
   previous: VehicleTrack[],
   detections: BrowserDetection[],
-  now: number
-): { tracks: VehicleTrack[]; newVehicleTypes: Record<string, number> } {
+  now: number,
+  isRedSignal: boolean
+): {
+  tracks: VehicleTrack[]
+  newVehicleTypes: Record<string, number>
+  helmetlessCount: number
+  redLightCount: number
+  overspeedCount: number
+  speedBuckets: Record<string, number>
+  avgSpeed: number | null
+} {
   const tracks = previous.filter((track) => now - track.lastSeenAt <= 2500)
+  const helmets = detections.filter((detection) => detection.label.trim().toLowerCase() === 'helmet')
   const vehicles = detections.flatMap((detection) => {
     const type = normalizeVehicleType(detection.label)
     return type ? [{ type, detection }] : []
@@ -53,12 +98,63 @@ function updateVehicleTracks(
   candidates.sort((left, right) => right.overlap - left.overlap)
   const assignedTracks = new Set<number>()
   const assignedDetections = new Set<number>()
+
+  let helmetlessCount = 0
+  let redLightCount = 0
+  let overspeedCount = 0
+  const speedBuckets: Record<string, number> = {}
+  const speedSamples: number[] = []
+
   for (const candidate of candidates) {
     if (assignedTracks.has(candidate.trackIndex) || assignedDetections.has(candidate.detectionIndex)) continue
+    const prev = tracks[candidate.trackIndex]
+    const det = vehicles[candidate.detectionIndex].detection
+    const cx = (det.x1 + det.x2) / 2
+    const cy = (det.y1 + det.y2) / 2
+    const boxHeight = Math.max(12, det.y2 - det.y1)
+    const dtSec = (now - prev.lastSeenAt) / 1000
+    const dist = Math.hypot(cx - prev.centerX, cy - prev.centerY)
+    const hasHelmet = prev.hasHelmet || (prev.type === 'Bike' && bikeHasHelmet(det, helmets))
+
+    let reportedSpeedBucket = prev.reportedSpeedBucket
+    let reportedOverspeed = prev.reportedOverspeed
+    let reportedRedLight = prev.reportedRedLight
+    let reportedHelmetless = prev.reportedHelmetless
+
+    if (dtSec >= 0.15 && dtSec <= 2.0) {
+      const speedKmh = dist < 3 ? 0 : Math.min(140, Math.round((dist / boxHeight) * 4.2 * 3.6 / dtSec))
+      speedSamples.push(speedKmh)
+      if (!reportedSpeedBucket) {
+        reportedSpeedBucket = true
+        const bucket = speedBucketFor(speedKmh)
+        speedBuckets[bucket] = (speedBuckets[bucket] || 0) + 1
+      }
+      if (speedKmh > 60 && !reportedOverspeed) {
+        reportedOverspeed = true
+        overspeedCount += 1
+      }
+      if (isRedSignal && dist >= Math.max(10, boxHeight * 0.35) && !reportedRedLight) {
+        reportedRedLight = true
+        redLightCount += 1
+      }
+    }
+
+    if (prev.type === 'Bike' && !hasHelmet && !reportedHelmetless && now - prev.firstSeenAt >= 500) {
+      reportedHelmetless = true
+      helmetlessCount += 1
+    }
+
     tracks[candidate.trackIndex] = {
-      ...tracks[candidate.trackIndex],
-      detection: vehicles[candidate.detectionIndex].detection,
+      ...prev,
+      detection: det,
       lastSeenAt: now,
+      centerX: cx,
+      centerY: cy,
+      hasHelmet,
+      reportedHelmetless,
+      reportedRedLight,
+      reportedOverspeed,
+      reportedSpeedBucket,
     }
     assignedTracks.add(candidate.trackIndex)
     assignedDetections.add(candidate.detectionIndex)
@@ -67,10 +163,36 @@ function updateVehicleTracks(
   const newVehicleTypes: Record<string, number> = {}
   vehicles.forEach((vehicle, detectionIndex) => {
     if (assignedDetections.has(detectionIndex)) return
-    tracks.push({ type: vehicle.type, detection: vehicle.detection, lastSeenAt: now })
+    const det = vehicle.detection
+    tracks.push({
+      type: vehicle.type,
+      detection: det,
+      firstSeenAt: now,
+      lastSeenAt: now,
+      centerX: (det.x1 + det.x2) / 2,
+      centerY: (det.y1 + det.y2) / 2,
+      hasHelmet: vehicle.type === 'Bike' ? bikeHasHelmet(det, helmets) : false,
+      reportedHelmetless: false,
+      reportedRedLight: false,
+      reportedOverspeed: false,
+      reportedSpeedBucket: false,
+    })
     newVehicleTypes[vehicle.type] = (newVehicleTypes[vehicle.type] || 0) + 1
   })
-  return { tracks, newVehicleTypes }
+
+  const avgSpeed = speedSamples.length > 0
+    ? Number((speedSamples.reduce((sum, s) => sum + s, 0) / speedSamples.length).toFixed(2))
+    : null
+
+  return {
+    tracks,
+    newVehicleTypes,
+    helmetlessCount,
+    redLightCount,
+    overspeedCount,
+    speedBuckets,
+    avgSpeed,
+  }
 }
 
 /** Wait until FFmpeg has written a playlist that references at least one .ts segment. */
@@ -159,6 +281,8 @@ export default function SimulationPartition({
   const trackerSessionIdRef = useRef<string | null>(null)
   const trackingRunRef = useRef<number | undefined>(undefined)
   const inferenceFitRef = useRef<'cover' | 'contain'>('cover')
+  const trafficStateRef = useRef<TrafficState | null>(state)
+  trafficStateRef.current = state
   const hlsRef = useRef<{ destroy: () => void } | null>(null)
   const livePlayingRef = useRef(false)
   const [isPlaying, setIsPlaying] = useState(false)
@@ -279,7 +403,13 @@ export default function SimulationPartition({
               const name = normalizeVehicleType(detection.label)
               if (name) vehicleTypes[name] = (vehicleTypes[name] || 0) + 1
             }
-            const tracked = updateVehicleTracks(vehicleTracksRef.current, result.detections, Date.now())
+            const isRedSignal = Boolean(trafficStateRef.current?.[`R${lane}`])
+            const tracked = updateVehicleTracks(
+              vehicleTracksRef.current,
+              result.detections,
+              Date.now(),
+              isRedSignal
+            )
             vehicleTracksRef.current = tracked.tracks
             for (const [name, count] of Object.entries(tracked.newVehicleTypes)) {
               vehicleTotalsRef.current[name] = Math.min(
@@ -299,6 +429,11 @@ export default function SimulationPartition({
                 vehicleTypes,
                 trackerSessionId: trackerSessionIdRef.current,
                 trackedVehicleTotals: vehicleTotalsRef.current,
+                helmetlessCount: tracked.helmetlessCount,
+                redLightCount: tracked.redLightCount,
+                overspeedCount: tracked.overspeedCount,
+                speedBuckets: tracked.speedBuckets,
+                avgSpeed: tracked.avgSpeed,
                 accidentCount: latest.accident.length,
                 accidentConfidence: maxConfidence(latest.accident),
                 ambulanceCount: latest.ambulance.length,

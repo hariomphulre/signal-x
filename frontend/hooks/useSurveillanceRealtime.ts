@@ -18,12 +18,24 @@ export function useSurveillanceRealtime(
   onObservation?: (event: SurveillanceObservation) => void | Promise<void>,
   signalCode?: string,
 ) {
+  const normalizedSignalCode = signalCode?.trim().toUpperCase() || null;
   const [lanes, setLanes] = useState<SurveillanceLanes>({});
   const [connected, setConnected] = useState(false);
   const callbackRef = useRef(onObservation);
-  const signalCodeRef = useRef<string | null>(signalCode?.trim().toUpperCase() || null);
+  const signalCodeRef = useRef<string | null>(normalizedSignalCode);
+  const seenEventIdsRef = useRef<Set<string>>(new Set());
+  const pollNowRef = useRef<(() => void) | null>(null);
+  const prevSignalRef = useRef<string | null>(normalizedSignalCode);
   callbackRef.current = onObservation;
-  signalCodeRef.current = signalCode?.trim().toUpperCase() || null;
+  signalCodeRef.current = normalizedSignalCode;
+
+  useEffect(() => {
+    if (prevSignalRef.current === normalizedSignalCode) return;
+    prevSignalRef.current = normalizedSignalCode;
+    seenEventIdsRef.current.clear();
+    setLanes({});
+    pollNowRef.current?.();
+  }, [normalizedSignalCode]);
 
   useEffect(() => {
     let stopped = false;
@@ -36,7 +48,7 @@ export function useSurveillanceRealtime(
     let socket: WebSocket | null = null;
     let attempt = 0;
     let pollInProgress = false;
-    const seenEventIds = new Set<string>();
+    const seenEventIds = seenEventIdsRef.current;
 
     const rememberEvent = (eventId: string) => {
       if (seenEventIds.has(eventId)) return false;
@@ -113,6 +125,9 @@ export function useSurveillanceRealtime(
       } finally {
         pollInProgress = false;
       }
+    };
+    pollNowRef.current = () => {
+      void pollRecentObservations();
     };
 
     const startObservationPolling = (intervalMs = 3000) => {
@@ -211,6 +226,7 @@ export function useSurveillanceRealtime(
     void connect();
     return () => {
       stopped = true;
+      pollNowRef.current = null;
       if (retryTimer !== undefined) window.clearTimeout(retryTimer);
       if (callbackTimer !== undefined) window.clearTimeout(callbackTimer);
       stopFallbackPolling();

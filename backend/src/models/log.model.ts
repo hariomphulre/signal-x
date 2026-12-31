@@ -68,7 +68,7 @@ export class LogModel {
       idx++;
     }
     if (query.speeding === 'true')   conditions.push(`speed > 60`);
-    if (query.helmetless === 'true') conditions.push(`vehicle_type = 'Bike' AND helmet_status = FALSE`);
+    if (query.helmetless === 'true') conditions.push(`(helmet_status = FALSE)`);
     if (query.redLight === 'true')   conditions.push(`red_light_cross = TRUE`);
     if (query.tripling === 'true')   conditions.push(`vehicle_type = 'Bike' AND tripling = TRUE`);
     if (query.from) {
@@ -93,6 +93,7 @@ export class LogModel {
     const surveillanceOnly = `
       source = 'vehicle'
       OR vehicle_count > 0 OR vehicle_types <> '{}'::jsonb
+      OR helmetless_count > 0 OR red_light_count > 0 OR overspeed_count > 0
       OR accident_count > 0 OR ambulance_count > 0
     `;
     const allConditions = [`(${surveillanceOnly})`, ...conditions];
@@ -120,6 +121,9 @@ export class LogModel {
           tripling,
           '{}'::jsonb AS vehicle_types,
           0::integer AS vehicle_count,
+          0::integer AS helmetless_count,
+          0::integer AS red_light_count,
+          0::integer AS overspeed_count,
           0::integer AS accident_count,
           0::integer AS ambulance_count
         FROM vehicle_logs
@@ -132,16 +136,29 @@ export class LogModel {
           NULL::text AS license_no,
           'Surveillance observation'::text AS vehicle_type,
           signal_code,
-          NULL::numeric AS speed,
-          NULL::boolean AS helmet_status,
-          NULL::boolean AS red_light_cross,
+          avg_speed AS speed,
+          CASE
+            WHEN helmetless_count > 0 THEN FALSE
+            WHEN COALESCE((new_vehicle_types->>'Bike')::int, 0) > 0 THEN TRUE
+            ELSE NULL::boolean
+          END AS helmet_status,
+          CASE
+            WHEN red_light_count > 0 THEN TRUE
+            ELSE NULL::boolean
+          END AS red_light_cross,
           NULL::boolean AS tripling,
           new_vehicle_types AS vehicle_types,
           new_vehicle_count AS vehicle_count,
+          helmetless_count,
+          red_light_count,
+          overspeed_count,
           accident_count,
           ambulance_count
         FROM surveillance_activity
         WHERE new_vehicle_count > 0
+          OR helmetless_count > 0
+          OR red_light_count > 0
+          OR overspeed_count > 0
           OR (
             accident_count > 0 AND (
               COALESCE(previous_accident_count, 0) = 0
@@ -169,6 +186,9 @@ export class LogModel {
                  FROM jsonb_each_text(vehicle_types) AS type_entry(key, value)
                ) || ')' END
              END,
+             CASE WHEN helmetless_count > 0 THEN helmetless_count::text || ' helmet-less' END,
+             CASE WHEN red_light_count > 0 THEN red_light_count::text || ' red-light violation(s)' END,
+             CASE WHEN overspeed_count > 0 THEN overspeed_count::text || ' overspeeding' END,
              CASE WHEN accident_count > 0 THEN accident_count::text || ' accident detection(s)' END,
              CASE WHEN ambulance_count > 0 THEN ambulance_count::text || ' ambulance detection(s)' END
            ) ELSE vehicle_type END AS display_vehicle_type
@@ -192,7 +212,7 @@ export class LogModel {
         licenseNo:     r.license_no ?? 'Not identified',
         vehicleType:   r.display_vehicle_type,
         speed:         r.speed === null ? null : Number(r.speed),
-        helmetStatus:  r.source === 'vehicle' && r.vehicle_type === 'Bike' ? r.helmet_status as boolean : 'N/A',
+        helmetStatus:  r.helmet_status === null ? 'N/A' : Boolean(r.helmet_status),
         redLightCross: r.red_light_cross,
         tripling:      r.tripling,
       })),

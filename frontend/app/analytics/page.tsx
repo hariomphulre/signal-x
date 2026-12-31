@@ -190,6 +190,7 @@ export default function Analytics() {
   }, [handleDurationSelect]);
 
   const cardRef = useRef<HTMLDivElement>(null);
+  const incidentsCardRef = useRef<HTMLDivElement>(null);
   const hasInitiallyLoaded = useRef(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [peakActiveIndex, setPeakActiveIndex] = useState<number>(-1);
@@ -352,11 +353,106 @@ export default function Analytics() {
     return fetchAnalytics('initial');
   }, [fetchAnalytics]);
 
-  useSurveillanceRealtime(handleSurveillanceUpdate, signalCode);
+  const { lanes: surveillanceLanes } = useSurveillanceRealtime(handleSurveillanceUpdate, signalCode);
 
   useEffect(() => {
     fetchAnalytics('initial');
   }, [fetchAnalytics]);
+
+  // Stream live lane counts and signal countdowns over /ws/analytics when the
+  // selected junction is the active surveillance simulation.
+  useEffect(() => {
+    if (!isLocked || !signalCode) {
+      setLiveTrafficState({});
+      return;
+    }
+
+    let stopped = false;
+    let socket: WebSocket | null = null;
+    let retryTimer: number | undefined;
+    let statusInterval: number | undefined;
+    let attempt = 0;
+
+    const connectLiveAnalyticsWs = (wsUrlHint?: string) => {
+      if (stopped || socket) return;
+      try {
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const fallbackOrigin = process.env.NODE_ENV === 'development'
+          ? `${protocol}//${window.location.hostname}:8080`
+          : `${protocol}//${window.location.host}`;
+        const candidateUrl = wsUrlHint?.trim() || `${fallbackOrigin}/ws/analytics`;
+        const parsed = new URL(candidateUrl, window.location.origin);
+        if (window.location.protocol === 'https:' && parsed.protocol === 'ws:') {
+          parsed.protocol = 'wss:';
+        }
+        if (parsed.hostname === 'localhost' && window.location.hostname !== 'localhost') {
+          parsed.host = window.location.host;
+        }
+        socket = new WebSocket(parsed.toString());
+        socket.onmessage = (event) => {
+          if (stopped) return;
+          try {
+            const payload = JSON.parse(String(event.data)) as TrafficState;
+            setLiveTrafficState(payload);
+          } catch {
+            // Ignore malformed snapshots
+          }
+        };
+        socket.onclose = () => {
+          socket = null;
+          if (stopped) return;
+          const delay = Math.min(1000 * (2 ** attempt), 10_000);
+          attempt += 1;
+          retryTimer = window.setTimeout(() => {
+            retryTimer = undefined;
+            void syncSimulationStatus();
+          }, delay);
+        };
+        socket.onerror = () => socket?.close();
+      } catch {
+        socket = null;
+      }
+    };
+
+    const syncSimulationStatus = async () => {
+      if (stopped) return;
+      try {
+        const res = await fetch('/api/simulation/status', { cache: 'no-store' });
+        if (!res.ok || stopped) return;
+        const simStatus = await res.json();
+        const partitions = simStatus?.status ?? {};
+        const anyRunning = Object.values(partitions).some(
+          (p) => Boolean((p as { running?: boolean } | null)?.running)
+        );
+        const matchesSignal =
+          String(simStatus?.signalCode ?? '').toUpperCase() === signalCode.toUpperCase() &&
+          (simStatus?.signalSimulationRunning === true || simStatus?.starting === true || anyRunning);
+
+        if (matchesSignal) {
+          connectLiveAnalyticsWs(simStatus?.wsUrl);
+        } else {
+          if (socket) {
+            socket.close();
+            socket = null;
+          }
+          setLiveTrafficState({});
+        }
+      } catch {
+        // Ignore transient status fetch failures
+      }
+    };
+
+    void syncSimulationStatus();
+    statusInterval = window.setInterval(() => void syncSimulationStatus(), 3000);
+
+    return () => {
+      stopped = true;
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
+      if (statusInterval !== undefined) window.clearInterval(statusInterval);
+      socket?.close();
+      socket = null;
+    };
+  }, [isLocked, signalCode]);
 
   const handleRefresh = () => {
     fetchAnalytics('section');
@@ -375,11 +471,22 @@ export default function Analytics() {
   );
 
   const trafficWays = useMemo(
-    () => getAnalyticsWays(square).map((way, index) => ({
-      ...way,
-      vehicleCount: Math.max(0, Number(liveTrafficState[`T${index + 1}`] ?? 0)),
-    })),
-    [square, liveTrafficState],
+    () => getAnalyticsWays(square).map((way, index) => {
+      const lane = (index + 1) as 1 | 2 | 3 | 4;
+      const liveValue = liveTrafficState[`T${lane}`];
+      const obs = surveillanceLanes[lane];
+      const obsFresh = Boolean(obs && Date.now() - obs.capturedAt < 15_000);
+      const count = typeof liveValue === 'number'
+        ? liveValue
+        : obsFresh && obs
+          ? obs.vehicleCount
+          : 0;
+      return {
+        ...way,
+        vehicleCount: Math.max(0, Number(count)),
+      };
+    }),
+    [square, liveTrafficState, surveillanceLanes],
   );
   const wayCount = trafficWays.length;
 
@@ -493,7 +600,15 @@ export default function Analytics() {
   // Incidents
   const accidentsCount = stats.totalAccidents;
   const fireCount = 0;
-  const ambCount = stats.activeAmbulances;
+  const nowMs = Date.now();
+  const liveAmbulanceCount = ([1, 2, 3, 4] as const).reduce((sum, lane) => {
+    const obs = surveillanceLanes[lane];
+    if (obs && nowMs - obs.capturedAt < 10_000) {
+      return sum + (obs.ambulanceCount || 0);
+    }
+    return sum;
+  }, 0);
+  const ambCount = Math.max(stats.activeAmbulances, liveAmbulanceCount);
   const fireBrigadeCount = 0;
   // -----------------------------------
 
@@ -1005,7 +1120,8 @@ export default function Analytics() {
                               dataKey={metric.key}
                               stroke={metric.color}
                               strokeWidth={1.5}
-                              dot={false}
+                              dot={data.length <= 1 ? { r: 4, fill: metric.color } : false}
+                              isAnimationActive={false}
                               activeDot={{ r: 4, fill: metric.color, stroke: '#fff', strokeWidth: 2 }}
                             />
                           ))}
@@ -1026,7 +1142,7 @@ export default function Analytics() {
                     </div>
                   </div>
                   <div
-                    ref={cardRef}
+                    ref={incidentsCardRef}
                     className={`w-full font-sans transition-all duration-150 flex flex-col ${
                       isFullscreen ? 'p-10 h-screen justify-center' : 'h-100 pt-3 border-r border-b border-[#3c4043] pb-2.5 pl-2 pr-6'
                     } bg-[#131314]`}
@@ -1120,7 +1236,8 @@ export default function Analytics() {
                               dataKey={metric.key}
                               stroke={metric.color}
                               strokeWidth={1.5}
-                              dot={false}
+                              dot={data.length <= 1 ? { r: 4, fill: metric.color } : false}
+                              isAnimationActive={false}
                               activeDot={{ r: 4, fill: metric.color, stroke: '#fff', strokeWidth: 2 }}
                             />
                           ))}

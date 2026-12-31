@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { FiImage, FiVideo, FiSearch, FiX } from 'react-icons/fi';
 import { getVehicleImages, getAccidentMedia, getImageUrl, type VehicleImage, type AccidentMedia } from '@/lib/api';
@@ -9,6 +9,7 @@ import LocationBar from '@/components/LocationBar';
 import { useLocationFilter } from '@/context/LocationFilterContext';
 import { MAP_SIGNALS } from '@/map/MapData';
 import { IoSearchSharp } from 'react-icons/io5';
+import { useSurveillanceRealtime } from '@/hooks/useSurveillanceRealtime';
 
 const DynamicMap = dynamic(() => import('@/components/RealMap'), { 
   ssr: false, 
@@ -17,6 +18,7 @@ const DynamicMap = dynamic(() => import('@/components/RealMap'), {
 
 export default function Images() {
   const { isMapOpen, setIsMapOpen, pathSegments, handleMapPinClick } = useLocationFilter();
+  const signalCode = pathSegments.length >= 4 ? pathSegments[3] : undefined;
   const [activeTab, setActiveTab] = useState<'vehicles' | 'accidents'>('vehicles');
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedImage, setSelectedImage] = useState<VehicleImage | AccidentMedia | null>(null);
@@ -28,40 +30,48 @@ export default function Images() {
   const [error, setError] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
+  const hasLoaded = useRef(false);
   const PAGE_SIZE = 20;
 
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        setError(null);
+  const fetchData = useCallback(async () => {
+    try {
+      if (!hasLoaded.current) setLoading(true);
+      setError(null);
 
-        const params: { page: number; limit: number; search?: string } = {
-          page,
-          limit: PAGE_SIZE,
-        };
+      const params: { page: number; limit: number; search?: string } = {
+        page,
+        limit: PAGE_SIZE,
+      };
 
-        if (searchTerm) params.search = searchTerm;
+      if (searchTerm) params.search = searchTerm;
 
-        if (activeTab === 'vehicles') {
-          const response = await getVehicleImages(params);
-          setVehicleImages(response.data || []);
-          setTotal(response.total || 0);
-        } else {
-          const response = await getAccidentMedia(params);
-          setAccidentMedia(response.data || []);
-          setTotal(response.total || 0);
-        }
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to fetch images');
-        console.error('Error fetching images:', err);
-      } finally {
-        setLoading(false);
+      if (activeTab === 'vehicles') {
+        const response = await getVehicleImages(params);
+        setVehicleImages(response.data || []);
+        setTotal(response.total || 0);
+      } else {
+        const response = await getAccidentMedia(params);
+        setAccidentMedia(response.data || []);
+        setTotal(response.total || 0);
       }
-    };
-
-    fetchData();
+      hasLoaded.current = true;
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to fetch images');
+      console.error('Error fetching images:', err);
+    } finally {
+      setLoading(false);
+    }
   }, [activeTab, page, searchTerm]);
+
+  useEffect(() => {
+    void fetchData();
+  }, [fetchData]);
+
+  const handleSurveillanceUpdate = useCallback(() => {
+    return fetchData();
+  }, [fetchData]);
+
+  useSurveillanceRealtime(handleSurveillanceUpdate, signalCode);
 
   useEffect(() => {
     setFilteredVehicleImages(vehicleImages);
@@ -178,9 +188,12 @@ export default function Images() {
           </div>
         </div>
 
-        <div className="group flex items-center gap-1 px-2 mr-3 justify-center hover:bg-[#202124] rounded-sm transition-all">
+        <div className="group flex items-center gap-1 px-2 mr-3 justify-center hover:bg-[#202124] rounded-sm transition-all cursor-pointer"
+          onClick={() => void fetchData()}
+        >
           <IoMdRefresh className="h-5 w-5 text-[#669DF6] group-hover:text-[#AECBFA]"></IoMdRefresh>
           <button 
+            type="button"
             className="py-1 font-medium transition-all text-[#669DF6] group-hover:text-[#AECBFA] shadow-lg"
             >
             Refresh

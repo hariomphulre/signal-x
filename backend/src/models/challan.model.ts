@@ -684,7 +684,7 @@ export class ChallanModel {
         [licenseNo, input.ownerName?.trim() || null, input.vehicleType || null]
       );
 
-      const challanNumber = `CH${new Date().getFullYear()}${String(Math.floor(100000 + Math.random() * 900000))}`;
+      const challanNumber = `CH${String(new Date().getFullYear()).slice(-2)}${String(Math.floor(100000 + Math.random() * 900000))}`;
       const dueDate = input.dueDate?.trim() || null;
 
       const { rows } = await client.query<{ challan_id: number }>(

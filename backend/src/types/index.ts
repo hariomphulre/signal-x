@@ -203,6 +203,8 @@ export interface AccidentRow {
   severity:      Severity;
   has_recording: boolean;
   occurred_at:   Date;
+  total_vehicles?: number | null;
+  signal_code?:  string | null;
   vehicles_involved: AccidentVehicle[] | null;
 }
 
@@ -213,6 +215,8 @@ export interface AccidentResponse {
   description:      string | null;
   severity:         Severity;
   hasRecording:     boolean;
+  totalVehicles?:   number;
+  signalCode?:      string | null;
   vehiclesInvolved: AccidentVehicle[];
 }
 

@@ -201,6 +201,8 @@ export const getChallans = async (
 
     if (
       query.status &&
+      query.status !== 'all' &&
+      query.status !== 'overdue' &&
       !VALID_CHALLAN_STATUSES.includes(
         query.status as ChallanStatus
       )
